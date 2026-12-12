@@ -31,6 +31,7 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
 .pv img{width:100%;max-width:300px;aspect-ratio:9/16;border-radius:18px;border:1px solid var(--line);display:block;margin:0 auto;background:#000}
 .pv p{text-align:center;margin:8px 0 0}
 .btn{background:var(--acc);color:var(--on);border:0;border-radius:8px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}.bd{display:flex;gap:6px;flex-wrap:wrap}.bd img{width:64px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer}.bd img.on{border-color:var(--acc)}
+.pp{display:flex;gap:6px;flex-wrap:wrap}.pp img{width:52px;aspect-ratio:2/3;object-fit:cover;border-radius:5px;border:2px solid transparent;cursor:pointer}.pp img.on{border-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -49,6 +50,7 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
   <div id="g1"><label>Rating (tap left half for ½)</label><div id="rate" class="rate"></div></div>
   <div id="g2"><label for="rv">Review text</label><textarea id="rv" rows="3">Quietly wrecked me. The last scene on that street corner is perfect.</textarea></div>
   <div id="g3" style="display:none"><label for="it">Items (one per line)</label><textarea id="it" rows="6" placeholder="Past Lives&#10;Aftersun&#10;Portrait of a Lady on Fire"></textarea></div>
+  <div id="g6" style="display:none"><label>Choose a poster</label><div class="pp" id="pp"></div></div>
   <div id="g4"><label for="po">Poster image (optional)</label><input id="po" type="file" accept="image/*"></div>
   <div id="g5" style="display:none"><label>Backdrop for the Blur style</label><div class="bd" id="bd"></div></div>
   <div><label>Style</label><div class="chips" id="chips"></div></div>
@@ -81,7 +83,7 @@ function onUrl(){var u=$('u').value,r=parse(u),d=$('det');
  if(r){$('ty').value=r.type;$('ti').value=r.title;$('yr').value=r.year;$('us').value=r.user;d.textContent='Detected: '+r.type+(r.user?' · @'+r.user:'');}
  else d.textContent=u.trim()?'Couldn’t read that link. Short boxd.it links need the details filled in below.':'';
  toggles();sched()}
-function toggles(){var t=$('ty').value,pl=(t==='film'||t==='review');$('g1').style.display=pl?'':'none';$('g2').style.display=pl?'':'none';$('g4').style.display=pl?'':'none';$('g3').style.display=pl?'none':''}
+function toggles(){var t=$('ty').value,pl=(t==='film'||t==='review');$('g1').style.display=pl?'':'none';$('g2').style.display=pl?'':'none';$('g4').style.display=pl?'':'none';if(!pl){$('g6').style.display='none';$('g5').style.display='none'}$('g3').style.display=pl?'none':''}
 function drawRate(){var h='';for(var i=1;i<=5;i++){h+='<span data-i="'+i+'" class="'+(rating>=i-.5?'':'off')+'">'+(rating>=i?'★':rating>=i-.5?'½':'★')+'</span>'}$('rate').innerHTML=h}
 $('rate').addEventListener('click',function(e){var t=e.target.closest('span');if(!t)return;var i=+t.dataset.i,b=t.getBoundingClientRect(),v=(e.clientX-b.left<b.width/2)?i-.5:i;rating=(rating===v)?0:v;drawRate();sched()});
 $('chips').innerHTML=Object.keys(T).map(function(k){return '<button class="chip'+(k===style?' on':'')+'" data-s="'+k+'">'+T[k].n+'</button>'}).join('');
@@ -125,9 +127,11 @@ async function go(){var u=$('u').value.trim(),d=$('det');if(!u)return;d.textCont
   $('ty').value=j.type;$('ti').value=j.title||'';$('yr').value=j.year||'';$('us').value=j.user||'';
   if(j.rating)rating=j.rating;drawRate();if(j.review)$('rv').value=j.review;if(j.items&&j.items.length)$('it').value=j.items.join('\n');
   toggles();poster=j.poster?await loadImg(j.poster):null;bgImg=null;
+  var pp=$('pp'),ps=j.posters||[];pp.innerHTML='';$('g6').style.display=ps.length>1?'':'none';
+  ps.forEach(function(u,i){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(u.replace('/w780/','/w185/'));if(i===0)im.classList.add('on');im.onclick=async function(){[].forEach.call(pp.children,function(x){x.classList.remove('on')});im.classList.add('on');poster=await loadImg(u);sched()};pp.appendChild(im)});
   var bd=$('bd'),bs=j.backdrops||[];bd.innerHTML='';$('g5').style.display=bs.length?'':'none';
   bs.forEach(function(b){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(b);im.onclick=async function(){[].forEach.call(bd.children,function(x){x.classList.remove('on')});im.classList.add('on');bgImg=await loadImg(b);sched()};bd.appendChild(im)});
-  d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(j.poster?'':' · no poster found, upload one below');
+  d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(poster?'':' · poster couldn’t load, upload one below')+(j.tmdb&&j.tmdb!=='ok'?' · TMDB: '+j.tmdb:'');
  }catch(e){d.textContent='Couldn’t fetch that ('+e.message+'). You can fill the details in by hand.'}
  sched()}
 $('go').onclick=go;$('u').addEventListener('paste',function(){setTimeout(go,60)});
