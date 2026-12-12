@@ -49,12 +49,17 @@ function names(h, n) {
   return out;
 }
 async function tmdb(title, year) {
-  const k = process.env.TMDB_KEY; if (!k || !title) return {};
+  const k = process.env.TMDB_KEY;
+  if (!k) return { status: 'TMDB_KEY is not set' };
+  if (!title) return { status: 'no title' };
   const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + k)).json();
-  const s = await j('/search/movie?query=' + encodeURIComponent(title) + (year ? '&year=' + year : ''));
-  const f = s.results && s.results[0]; if (!f) return {};
+  const q = '/search/movie?query=' + encodeURIComponent(title);
+  let s = await j(q + (year ? '&year=' + year : ''));
+  let f = s.results && s.results[0];
+  if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
+  if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
   const im = await j('/movie/' + f.id + '/images'), B = 'https://image.tmdb.org/t/p/';
-  return { poster: f.poster_path && B + 'w780' + f.poster_path, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+  return { status: 'ok', poster: f.poster_path && B + 'w780' + f.poster_path, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
 }
 
 module.exports = async (req, res) => {
@@ -66,11 +71,14 @@ module.exports = async (req, res) => {
     const h = await page(p.url), ot = meta(h, 'og:title');
     const out = { type: p.type, user: p.user || '', title: '', year: '', rating: 0, review: '', items: [], poster: '', backdrops: [] };
     if (p.type === 'film' || p.type === 'review') {
-      out.title = ot.replace(/^.*?review of\s+/i, '').replace(/\s*\((\d{4})\)\s*$/, '') || nice(p.slug);
-      out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || '';
+      const clean = t => t.replace(/^.*?\b(?:review|diary entry|log|rating)\s+(?:of|for)\s+/i, '').replace(/\s*\((\d{4})\)\s*$/, '').trim();
+      let title = clean(ot);
+      if (!title || /[★½]/.test(title)) title = nice(p.slug.replace(/-\d{4}$/, ''));
+      out.title = title;
+      out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
       if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h); }
       const t = await tmdb(out.title, out.year);
-      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || [];
+      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.tmdb = t.status;
     } else if (p.type === 'list') {
       out.title = ot || nice(p.slug); out.items = names(h, 10);
     } else {
