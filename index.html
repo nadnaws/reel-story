@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reel Story</title>
+<meta name="claude:search" content="Reel Story turns a pasted Letterboxd link (film, review, list or profile) into a vertical 9:16 image for Instagram stories. You pick from four styles, add a poster, rating and review text, then save the image. It looks like a dark editor with a phone-shaped live preview.">
+<style>
+:root{--bg:#f4f2ee;--card:#fff;--ink:#1b1d1f;--mute:#6b7279;--line:#dcd8d1;--acc:#00a844;--on:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181c;--card:#1f262d;--ink:#e8ecef;--mute:#8d99a5;--line:#2c3640;--acc:#00e054;--on:#14181c}}
+:root[data-theme="dark"]{--bg:#14181c;--card:#1f262d;--ink:#e8ecef;--mute:#8d99a5;--line:#2c3640;--acc:#00e054;--on:#14181c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,'Segoe UI',Arial,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:18px 16px 50px}
+h1{margin:0 0 4px;font-size:24px}h1 i{font-style:normal;color:var(--acc)}
+.sub{color:var(--mute);margin:0 0 16px}
+.cols{display:grid;grid-template-columns:1fr 300px;gap:22px;align-items:start}
+@media(max-width:720px){.cols{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:3px}
+input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>div{flex:1 1 120px}
+.hint{font-size:13px;color:var(--mute)}
+.rate{font-size:30px;color:var(--acc);cursor:pointer;user-select:none;letter-spacing:2px}.rate .off{color:var(--line)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:none;color:var(--mute);border-radius:99px;padding:6px 14px;cursor:pointer;font:inherit}
+.chip.on{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+.pv{position:sticky;top:12px}
+.pv img{width:100%;max-width:300px;aspect-ratio:9/16;border-radius:18px;border:1px solid var(--line);display:block;margin:0 auto;background:#000}
+.pv p{text-align:center;margin:8px 0 0}
+.btn{background:var(--acc);color:var(--on);border:0;border-radius:8px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}.bd{display:flex;gap:6px;flex-wrap:wrap}.bd img{width:64px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer}.bd img.on{border-color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Reel <i>Story</i></h1>
+<p class="sub">Paste a Letterboxd link, pick a style, get a story-ready image.</p>
+<div class="cols">
+<div class="panel">
+  <div><label for="u">Letterboxd link</label><div class="row"><input id="u" style="flex:1 1 220px" value="https://letterboxd.com/film/past-lives/" placeholder="Film, review, list or profile link"><button class="btn" id="go" type="button" style="flex:0 0 auto">Fetch</button></div><div class="hint" id="det"></div></div>
+  <div class="row">
+    <div><label for="ty">Type</label><select id="ty"><option value="film">Film</option><option value="review">Review</option><option value="list">List</option><option value="profile">Profile</option></select></div>
+    <div><label for="ti">Title</label><input id="ti"></div>
+    <div><label for="yr">Year</label><input id="yr" inputmode="numeric"></div>
+    <div><label for="us">Username</label><input id="us"></div>
+  </div>
+  <div id="g1"><label>Rating (tap left half for ½)</label><div id="rate" class="rate"></div></div>
+  <div id="g2"><label for="rv">Review text</label><textarea id="rv" rows="3">Quietly wrecked me. The last scene on that street corner is perfect.</textarea></div>
+  <div id="g3" style="display:none"><label for="it">Items (one per line)</label><textarea id="it" rows="6" placeholder="Past Lives&#10;Aftersun&#10;Portrait of a Lady on Fire"></textarea></div>
+  <div id="g4"><label for="po">Poster image (optional)</label><input id="po" type="file" accept="image/*"></div>
+  <div id="g5" style="display:none"><label>Backdrop for the Blur style</label><div class="bd" id="bd"></div></div>
+  <div><label>Style</label><div class="chips" id="chips"></div></div>
+</div>
+<div class="pv"><img id="out" alt="Story preview"><p><button class="btn" id="dl" type="button">Download PNG</button></p><p class="hint">On iPhone you can also press and hold the image to save it.</p></div>
+</div>
+<p class="hint" style="margin-top:18px">Independent project, not affiliated with Letterboxd. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+</div>
+
+<script>
+var W=1080,H=1920,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+var SER='Georgia,"Times New Roman",serif',SAN='system-ui,-apple-system,"Segoe UI",Arial,sans-serif';
+var T={classic:{n:'Classic',font:SER,ink:'#fff',mute:'#9ab',acc:'#00e054',panel:'rgba(255,255,255,.07)'},
+blur:{n:'Blur',font:SAN,ink:'#fff',mute:'#d3dae0',acc:'#ff8000',panel:'rgba(0,0,0,.35)'},
+paper:{n:'Paper',font:SER,ink:'#1d1b19',mute:'#6f6a63',acc:'#e0702b',panel:'rgba(0,0,0,.06)'},
+neon:{n:'Neon',font:SAN,ink:'#fff',mute:'#b9b4d6',acc:'#40bcf4',panel:'rgba(64,188,244,.1)'}};
+var style='classic',rating=4.5,poster=null,bgImg=null,timer=null;
+function $(i){return document.getElementById(i)}
+function nice(s){return s.replace(/-/g,' ').replace(/\b\w/g,function(m){return m.toUpperCase()})}
+function stars(r){var s='';for(var i=1;i<=5;i++){if(r>=i)s+='★';else if(r>=i-.5)s+='½'}return s}
+function hue(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;return h}
+function parse(u){var m=u.trim().match(/letterboxd\.com\/([^?#]+)/i);if(!m)return null;var p=m[1].split('/').filter(Boolean),r=null;
+ function slug(s){var y=s.match(/-(\d{4})$/);return{title:nice(y?s.slice(0,-5):s),year:y?y[1]:''}}
+ if(p[0]==='film'&&p[1]){r=slug(p[1]);r.type='film';r.user=''}
+ else if(p[1]==='film'&&p[2]){r=slug(p[2]);r.type='review';r.user=p[0]}
+ else if(p[1]==='list'&&p[2]){r={type:'list',title:nice(p[2]),year:'',user:p[0]}}
+ else if(p.length===1&&['films','lists','members','journal','film','search'].indexOf(p[0])<0){r={type:'profile',title:'@'+p[0],year:'',user:p[0]}}
+ return r}
+function onUrl(){var u=$('u').value,r=parse(u),d=$('det');
+ if(r){$('ty').value=r.type;$('ti').value=r.title;$('yr').value=r.year;$('us').value=r.user;d.textContent='Detected: '+r.type+(r.user?' · @'+r.user:'');}
+ else d.textContent=u.trim()?'Couldn’t read that link. Short boxd.it links need the details filled in below.':'';
+ toggles();sched()}
+function toggles(){var t=$('ty').value,pl=(t==='film'||t==='review');$('g1').style.display=pl?'':'none';$('g2').style.display=pl?'':'none';$('g4').style.display=pl?'':'none';$('g3').style.display=pl?'none':''}
+function drawRate(){var h='';for(var i=1;i<=5;i++){h+='<span data-i="'+i+'" class="'+(rating>=i-.5?'':'off')+'">'+(rating>=i?'★':rating>=i-.5?'½':'★')+'</span>'}$('rate').innerHTML=h}
+$('rate').addEventListener('click',function(e){var t=e.target.closest('span');if(!t)return;var i=+t.dataset.i,b=t.getBoundingClientRect(),v=(e.clientX-b.left<b.width/2)?i-.5:i;rating=(rating===v)?0:v;drawRate();sched()});
+$('chips').innerHTML=Object.keys(T).map(function(k){return '<button class="chip'+(k===style?' on':'')+'" data-s="'+k+'">'+T[k].n+'</button>'}).join('');
+$('chips').addEventListener('click',function(e){var s=e.target.dataset.s;if(!s)return;style=s;[].forEach.call($('chips').children,function(b){b.classList.toggle('on',b.dataset.s===s)});sched()});
+$('po').addEventListener('change',function(){var f=this.files[0];if(!f)return;var fr=new FileReader();fr.onload=function(){var im=new Image();im.onload=function(){poster=im;sched()};im.src=fr.result};fr.readAsDataURL(f)});
+function sched(){clearTimeout(timer);timer=setTimeout(render,120)}
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+function cover(c,im,x,y,w,h){var s=Math.max(w/im.width,h/im.height),dw=im.width*s,dh=im.height*s;c.drawImage(im,x+(w-dw)/2,y+(h-dh)/2,dw,dh)}
+function lines(c,t,mw){var w=t.split(/\s+/),L=[],l='';w.forEach(function(x){var s=l?l+' '+x:x;if(c.measureText(s).width>mw&&l){L.push(l);l=x}else l=s});if(l)L.push(l);return L}
+function para(c,t,x,y,mw,lh,max){var L=lines(c,t,mw);if(L.length>max){L=L.slice(0,max);L[max-1]=L[max-1].replace(/\s*\S*$/,'')+'…'}L.forEach(function(s,i){c.fillText(s,x,y+i*lh)});return y+(L.length-1)*lh}
+function render(){
+ var c=cv.getContext('2d'),th=T[style],t=$('ty').value,title=$('ti').value||'Untitled',user=$('us').value,yr=$('yr').value,hh=hue(title),isP=(t==='film'||t==='review');
+ c.save();c.clearRect(0,0,W,H);c.textAlign='center';c.textBaseline='alphabetic';
+ if(style==='classic'){c.fillStyle='#14181c';c.fillRect(0,0,W,H)}
+ else if(style==='paper'){c.fillStyle='#f2ede4';c.fillRect(0,0,W,H)}
+ else if(style==='neon'){var g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#241048');g.addColorStop(1,'#04040e');c.fillStyle=g;c.fillRect(0,0,W,H);var rg=c.createRadialGradient(W/2,640,40,W/2,640,700);rg.addColorStop(0,'rgba(64,188,244,.35)');rg.addColorStop(1,'rgba(64,188,244,0)');c.fillStyle=rg;c.fillRect(0,0,W,H)}
+ else{var bi=bgImg||poster;if(bi){var s=document.createElement('canvas');s.width=24;s.height=42;var sc=s.getContext('2d');cover(sc,bi,0,0,24,42);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(s,0,0,W,H)}else{var g2=c.createLinearGradient(0,0,0,H);g2.addColorStop(0,'hsl('+hh+',55%,38%)');g2.addColorStop(1,'hsl('+((hh+60)%360)+',60%,14%)');c.fillStyle=g2;c.fillRect(0,0,W,H)}c.fillStyle='rgba(0,0,0,.5)';c.fillRect(0,0,W,H)}
+ [['#ff8000',-44],['#00e054',0],['#40bcf4',44]].forEach(function(d){c.fillStyle=d[0];c.beginPath();c.arc(W/2+d[1],120,16,0,7);c.fill()});
+ c.fillStyle=th.mute;c.font='bold 38px '+SAN;c.fillText({film:'WATCHED',review:'REVIEW',list:'LIST',profile:'PROFILE'}[t],W/2,200);
+ if(isP){c.save();var x=250,y=270,w=580,h=870;
+  if(style==='paper'){c.translate(W/2,y+h/2);c.rotate(-.03);c.translate(-W/2,-(y+h/2));c.shadowColor='rgba(0,0,0,.25)';c.shadowBlur=40;c.shadowOffsetY=16;c.fillStyle='#fff';rr(c,x-18,y-18,w+36,h+36,10);c.fill();c.shadowColor='transparent'}
+  else if(style==='neon'){c.shadowColor='#40bcf4';c.shadowBlur=70}else{c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=50;c.shadowOffsetY=20}
+  c.fillStyle='#222';rr(c,x,y,w,h,style==='paper'?4:18);c.fill();c.shadowColor='transparent';c.clip();
+  if(poster)cover(c,poster,x,y,w,h);else{var g3=c.createLinearGradient(x,y,x+w,y+h);g3.addColorStop(0,'hsl('+hh+',55%,45%)');g3.addColorStop(1,'hsl('+((hh+60)%360)+',60%,22%)');c.fillStyle=g3;c.fillRect(x,y,w,h);c.fillStyle='rgba(255,255,255,.85)';c.font='bold 300px '+SER;c.fillText(title.charAt(0).toUpperCase(),W/2,y+h/2+100)}
+  c.restore()}
+ else{c.fillStyle=th.panel;rr(c,90,270,900,870,28);c.fill();var its=$('it').value.split('\n').map(function(s){return s.trim()}).filter(Boolean).slice(0,7);if(!its.length)its=['Add items, one per line'];
+  c.textAlign='left';c.font='600 48px '+th.font;its.forEach(function(s,i){c.fillStyle=th.acc;c.fillText(String(i+1),140,380+i*115);c.fillStyle=th.ink;while(c.measureText(s).width>740&&s.length>3)s=s.slice(0,-2);c.fillText(s,230,380+i*115)});c.textAlign='center'}
+ c.fillStyle=th.ink;c.font='bold 68px '+th.font;var last=para(c,title,W/2,1235,900,80,2);
+ c.fillStyle=th.mute;c.font='36px '+SAN;var sub=t==='film'?yr:t==='review'?[yr,user&&'Review by @'+user].filter(Boolean).join(' · '):t==='list'?(user?'A list by @'+user:'A list'):'on Letterboxd';
+ c.fillText(sub,W/2,last+66);var y2=last+66;
+ if(isP&&rating){c.fillStyle=th.acc;c.font='bold 104px '+SAN;y2+=125;c.fillText(stars(rating),W/2,y2)}
+ var rv=$('rv').value.trim();if(isP&&rv){c.fillStyle=th.ink;c.font='italic 40px '+th.font;para(c,'“'+rv+'”',W/2,y2+85,860,54,5)}
+ c.fillStyle=th.mute;c.font='28px '+SAN;c.globalAlpha=.7;c.fillText(user?'@'+user:'',W/2,1860);c.restore();
+ try{$('out').src=cv.toDataURL('image/png')}catch(e){}}
+['u'].forEach(function(i){$(i).addEventListener('input',onUrl)});
+['ty'].forEach(function(i){$(i).addEventListener('change',function(){toggles();sched()})});
+['ti','yr','us','rv','it'].forEach(function(i){$(i).addEventListener('input',sched)});
+function loadImg(u){return new Promise(function(ok){var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){ok(null)};im.src='/api/img?u='+encodeURIComponent(u)})}
+async function go(){var u=$('u').value.trim(),d=$('det');if(!u)return;d.textContent='Fetching…';
+ try{var r=await fetch('/api/story?url='+encodeURIComponent(u)),j=await r.json();if(!r.ok)throw new Error(j.error||'request failed');
+  $('ty').value=j.type;$('ti').value=j.title||'';$('yr').value=j.year||'';$('us').value=j.user||'';
+  if(j.rating)rating=j.rating;drawRate();if(j.review)$('rv').value=j.review;if(j.items&&j.items.length)$('it').value=j.items.join('\n');
+  toggles();poster=j.poster?await loadImg(j.poster):null;bgImg=null;
+  var bd=$('bd'),bs=j.backdrops||[];bd.innerHTML='';$('g5').style.display=bs.length?'':'none';
+  bs.forEach(function(b){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(b);im.onclick=async function(){[].forEach.call(bd.children,function(x){x.classList.remove('on')});im.classList.add('on');bgImg=await loadImg(b);sched()};bd.appendChild(im)});
+  d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(j.poster?'':' · no poster found, upload one below');
+ }catch(e){d.textContent='Couldn’t fetch that ('+e.message+'). You can fill the details in by hand.'}
+ sched()}
+$('go').onclick=go;$('u').addEventListener('paste',function(){setTimeout(go,60)});
+$('dl').onclick=function(){render();var a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='story.png';a.click()};
+drawRate();onUrl();
+</script>
+</body>
+</html>
