@@ -58,8 +58,10 @@ async function tmdb(title, year) {
   let f = s.results && s.results[0];
   if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
   if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
-  const im = await j('/movie/' + f.id + '/images'), B = 'https://image.tmdb.org/t/p/';
-  return { status: 'ok', poster: f.poster_path && B + 'w780' + f.poster_path, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+  const im = await j('/movie/' + f.id + '/images?include_image_language=en,null'), B = 'https://image.tmdb.org/t/p/';
+  const main = f.poster_path ? B + 'w780' + f.poster_path : '';
+  const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 9);
+  return { status: 'ok', poster: main, posters, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
 }
 
 module.exports = async (req, res) => {
@@ -78,7 +80,7 @@ module.exports = async (req, res) => {
       out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
       if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h); }
       const t = await tmdb(out.title, out.year);
-      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.tmdb = t.status;
+      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status;
     } else if (p.type === 'list') {
       out.title = ot || nice(p.slug); out.items = names(h, 10);
     } else {
