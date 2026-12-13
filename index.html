@@ -142,13 +142,13 @@ async function go(){var u=$('u').value.trim(),d=$('det');if(!u)return;d.textCont
  sched()}
 $('go').onclick=go;$('u').addEventListener('paste',function(){setTimeout(go,60)});
 $('dl').onclick=function(){render();var a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='story.png';a.click()};
-var NS='Newsreader,Georgia,"Times New Roman",serif',IN='Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif',GR='#58d960',HR='#ff8a2a';
+var NS='Newsreader,Georgia,"Times New Roman",serif',IN='Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif',GR='#63df64',HR='#ff8a2a';
 function data(){return{type:$('ty').value,title:$('ti').value||'Untitled',year:$('yr').value,dir:$('dr').value,user:$('us').value||'you',rating:rating,review:$('rv').value.trim(),date:$('dt').value,liked:$('lk').checked,poster:poster,bg:bgImg||poster,avatar:avatar}}
-function sp(R){return R*3.1}
+function sp(R){return R*2.2}
 function cnt(r){return Math.floor(r)+((r%1)>=.5?1:0)}
 function starsW(r,R){var n=cnt(r);return n?n*sp(R)-(sp(R)-2*R):0}
 function starTxt(r){return new Array(Math.floor(r)+1).join('★')+((r%1)>=.5?'½':'')}
-function star(c,cx,cy,R,half,col){var w=R*.34,P=R-w/2;c.save();if(half){c.beginPath();c.rect(cx-R*1.3,cy-R*1.3,R*1.3,R*2.6);c.clip()}c.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,q=i%2?P*.52:P;c[i?'lineTo':'moveTo'](cx+q*Math.cos(a),cy+q*Math.sin(a))}c.closePath();c.lineJoin='round';c.lineWidth=w;c.fillStyle=c.strokeStyle=col;c.fill();c.stroke();c.restore()}
+function star(c,cx,cy,R,half,col){var w=R*.16,P=R-w/2;c.save();if(half){c.beginPath();c.rect(cx-R*1.3,cy-R*1.3,R*1.3,R*2.6);c.clip()}c.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,q=i%2?P*.46:P;c[i?'lineTo':'moveTo'](cx+q*Math.cos(a),cy+q*Math.sin(a))}c.closePath();c.lineJoin='round';c.lineWidth=w;c.fillStyle=c.strokeStyle=col;c.fill();c.stroke();c.restore()}
 function heart(c,cx,cy,s,col){c.save();c.fillStyle=col;c.beginPath();c.moveTo(cx,cy+s*.95);c.bezierCurveTo(cx-s*1.7,cy-s*.1,cx-s*.95,cy-s*1.25,cx,cy-s*.5);c.bezierCurveTo(cx+s*.95,cy-s*1.25,cx+s*1.7,cy-s*.1,cx,cy+s*.95);c.fill();c.restore()}
 function starRow(c,D,x,cy,R,col,al){var w=starsW(D.rating,R),hw=D.liked?R*1.9:0,gap=(w&&hw)?R*.9:0,tot=w+gap+hw;if(!tot)return;var x0=al==='center'?x-tot/2:x;
  if(w){var n=cnt(D.rating),h=(D.rating%1)>=.5;for(var i=0;i<n;i++)star(c,x0+R+i*sp(R),cy,R,h&&i===n-1,col)}
