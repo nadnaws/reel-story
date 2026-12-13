@@ -59,9 +59,19 @@ async function tmdb(title, year) {
   if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
   if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
   const im = await j('/movie/' + f.id + '/images?include_image_language=en,null'), B = 'https://image.tmdb.org/t/p/';
+  const cr = await j('/movie/' + f.id + '/credits');
+  const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
   const main = f.poster_path ? B + 'w780' + f.poster_path : '';
   const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 9);
-  return { status: 'ok', poster: main, posters, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+  return { status: 'ok', director, poster: main, posters, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+}
+
+async function avatarOf(user) {
+  try {
+    const h = await page('https://letterboxd.com/' + encodeURIComponent(user) + '/');
+    const u = meta(h, 'og:image');
+    return /avatar/i.test(u) ? u : '';
+  } catch (e) { return ''; }
 }
 
 module.exports = async (req, res) => {
@@ -78,9 +88,12 @@ module.exports = async (req, res) => {
       if (!title || /[★½]/.test(title)) title = nice(p.slug.replace(/-\d{4}$/, ''));
       out.title = title;
       out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
-      if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h); }
-      const t = await tmdb(out.title, out.year);
-      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status;
+      if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h);
+        out.date = (h.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+        out.liked = /\bicon-liked\b/.test(h); }
+      const [t, av] = await Promise.all([tmdb(out.title, out.year), p.user ? avatarOf(p.user) : Promise.resolve('')]);
+      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
+      out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
     } else if (p.type === 'list') {
       out.title = ot || nice(p.slug); out.items = names(h, 10);
     } else {
