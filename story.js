@@ -49,16 +49,54 @@ function names(h, n) {
   return out;
 }
 async function tmdb(title, year) {
-  const k = process.env.TMDB_KEY; if (!k || !title) return {};
+  const k = process.env.TMDB_KEY;
+  if (!k) return { status: 'TMDB_KEY is not set' };
+  if (!title) return { status: 'no title' };
   const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + k)).json();
-  const s = await j('/search/movie?query=' + encodeURIComponent(title) + (year ? '&year=' + year : ''));
-  const f = s.results && s.results[0]; if (!f) return {};
-  const im = await j('/movie/' + f.id + '/images'), B = 'https://image.tmdb.org/t/p/';
-  return { poster: f.poster_path && B + 'w780' + f.poster_path, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+  const q = '/search/movie?query=' + encodeURIComponent(title);
+  let s = await j(q + (year ? '&year=' + year : ''));
+  let f = s.results && s.results[0];
+  if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
+  if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
+  const im = await j('/movie/' + f.id + '/images?include_image_language=en,null'), B = 'https://image.tmdb.org/t/p/';
+  const cr = await j('/movie/' + f.id + '/credits');
+  const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
+  const main = f.poster_path ? B + 'w780' + f.poster_path : '';
+  const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 9);
+  return { status: 'ok', director, poster: main, posters, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+}
+
+async function posterFor(t) {
+  const k = process.env.TMDB_KEY; if (!k || !t) return '';
+  try {
+    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + encodeURIComponent(t) + '&api_key=' + k)).json();
+    const f = r.results && r.results[0];
+    return f && f.poster_path ? 'https://image.tmdb.org/t/p/w500' + f.poster_path : '';
+  } catch (e) { return ''; }
+}
+function statsOf(h) {
+  const o = {};
+  for (const m of h.matchAll(/<span class="value">\s*([\d,]+)\s*<\/span>\s*<span class="definition">\s*([^<]+?)\s*<\/span>/g)) o[m[2].toLowerCase().replace(/\s+/g, '')] = m[1];
+  return o;
+}
+function avatarFrom(h) {
+  const m = h.match(/https?:\/\/[a-z0-9.-]*ltrbxd\.com\/resized\/avatar\/[^"'\s)<>]+/i);
+  return m ? dec(m[0]) : '';
+}
+async function avatarOf(user) {
+  try {
+    const h = await page('https://letterboxd.com/' + encodeURIComponent(user) + '/');
+    const u = avatarFrom(h) || meta(h, 'og:image');
+    return /avatar/i.test(u) ? u : '';
+  } catch (e) { return ''; }
 }
 
 module.exports = async (req, res) => {
   try {
+    if (req.query.titles) {
+      const t = String(req.query.titles).split('|').slice(0, 4);
+      return res.status(200).json({ posters: await Promise.all(t.map(posterFor)) });
+    }
     let u = String(req.query.url || '').trim();
     if (/^https?:\/\/boxd\.it\//i.test(u)) u = (await fetch(u, { redirect: 'follow', headers: { 'user-agent': UA } })).url;
     const p = parse(u);
@@ -66,15 +104,24 @@ module.exports = async (req, res) => {
     const h = await page(p.url), ot = meta(h, 'og:title');
     const out = { type: p.type, user: p.user || '', title: '', year: '', rating: 0, review: '', items: [], poster: '', backdrops: [] };
     if (p.type === 'film' || p.type === 'review') {
-      out.title = ot.replace(/^.*?review of\s+/i, '').replace(/\s*\((\d{4})\)\s*$/, '') || nice(p.slug);
-      out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || '';
-      if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h); }
-      const t = await tmdb(out.title, out.year);
-      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || [];
+      const clean = t => t.replace(/^.*?\b(?:review|diary entry|log|rating)\s+(?:of|for)\s+/i, '').replace(/\s*\((\d{4})\)\s*$/, '').trim();
+      let title = clean(ot);
+      if (!title || /[★½]/.test(title)) title = nice(p.slug.replace(/-\d{4}$/, ''));
+      out.title = title;
+      out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
+      if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h);
+        out.date = (h.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+        out.liked = /\bicon-liked\b/.test(h); }
+      const [t, av] = await Promise.all([tmdb(out.title, out.year), p.user ? (avatarFrom(h) ? Promise.resolve(avatarFrom(h)) : avatarOf(p.user)) : Promise.resolve('')]);
+      out.poster = t.poster || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
+      out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
     } else if (p.type === 'list') {
       out.title = ot || nice(p.slug); out.items = names(h, 10);
     } else {
-      out.title = '@' + p.user; out.items = names(h, 5);
+      const nm = (ot.match(/^(.*?)[’']s\s+profile/i) || [])[1];
+      out.title = nm || '@' + p.user; out.items = names(h, 4);
+      const a0 = avatarFrom(h) || meta(h, 'og:image'); out.avatar = /avatar/i.test(a0) ? a0 : '';
+      out.stats = statsOf(h); out.posters4 = await Promise.all(out.items.map(posterFor));
     }
     res.setHeader('Cache-Control', 's-maxage=600');
     res.status(200).json(out);
