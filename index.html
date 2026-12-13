@@ -55,7 +55,8 @@ input,select,textarea{width:100%;background:var(--bg);color:var(--ink);border:1p
   <div id="g2"><label for="rv">Review text</label><textarea id="rv" rows="3">Quietly wrecked me. The last scene on that street corner is perfect.</textarea></div>
   <div id="g3" style="display:none"><label for="it">Items (one per line)</label><textarea id="it" rows="6" placeholder="Past Lives&#10;Aftersun&#10;Portrait of a Lady on Fire"></textarea></div>
   <div id="g6" style="display:none"><label>Choose a poster</label><div class="pp" id="pp"></div></div>
-  <div id="g4"><label for="po">Poster image (optional)</label><input id="po" type="file" accept="image/*"></div>
+  <div id="g4"><label for="po">Poster image (optional)</label><input id="po" type="file" accept="image/*">
+    <label for="pa" style="margin-top:8px">Profile picture (optional)</label><input id="pa" type="file" accept="image/*"></div>
   <div id="g5" style="display:none"><label>Backdrop for the Blur style</label><div class="bd" id="bd"></div></div>
   <div><label>Style</label><div class="chips" id="chips"></div></div>
 </div>
@@ -136,7 +137,7 @@ async function go(){var u=$('u').value.trim(),d=$('det');if(!u)return;d.textCont
   ps.forEach(function(u,i){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(u.replace('/w780/','/w185/'));if(i===0)im.classList.add('on');im.onclick=async function(){[].forEach.call(pp.children,function(x){x.classList.remove('on')});im.classList.add('on');poster=await loadImg(u);sched()};pp.appendChild(im)});
   var bd=$('bd'),bs=j.backdrops||[];bd.innerHTML='';$('g5').style.display=bs.length?'':'none';
   bs.forEach(function(b){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(b);im.onclick=async function(){[].forEach.call(bd.children,function(x){x.classList.remove('on')});im.classList.add('on');bgImg=await loadImg(b);sched()};bd.appendChild(im)});if(bs.length){bgImg=await loadImg(bs[0]);bd.children[0].classList.add('on')}
-  d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(poster?'':' · poster couldn’t load, upload one below')+(j.tmdb&&j.tmdb!=='ok'?' · TMDB: '+j.tmdb:'');
+  d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(poster?'':' · poster couldn’t load, upload one below')+(j.tmdb&&j.tmdb!=='ok'?' · TMDB: '+j.tmdb:'')+(j.type==='review'&&!avatar?' · no profile picture found, you can upload one below':'');
  }catch(e){d.textContent='Couldn’t fetch that ('+e.message+'). You can fill the details in by hand.'}
  sched()}
 $('go').onclick=go;$('u').addEventListener('paste',function(){setTimeout(go,60)});
@@ -192,6 +193,7 @@ function bdStyle(P){return function(c,D){c.fillStyle='#040507';c.fillRect(0,0,W,
 X.backdrop=bdStyle({h:1220,f0:620,f1:1190,sy:1375,R:46,ty:1522,ts:66,sd:72,ss:48,ay:1678,by:1738,bs:31});
 X.backdrop2=bdStyle({h:1320,f0:720,f1:1300,sy:1456,R:27,ty:1548,ts:60,sd:66,ss:46,ay:1704,by:1766,bs:30});
 if(document.fonts&&document.fonts.load){Promise.all(['700 60px Newsreader','400 60px Newsreader','italic 400 60px Newsreader','400 30px Inter','600 30px Inter','700 30px Inter'].map(function(f){return document.fonts.load(f)})).then(sched,sched)}
+$('pa').addEventListener('change',function(){var f=this.files[0];if(!f)return;var fr=new FileReader();fr.onload=function(){var im=new Image();im.onload=function(){avatar=im;sched()};im.src=fr.result};fr.readAsDataURL(f)});
 $('dt').value=new Date().toISOString().slice(0,10);
 drawRate();onUrl();
 </script>
