@@ -50,7 +50,7 @@ small{display:block;margin-top:8px;color:var(--mute);font-size:12.5px}
 .switch input{-webkit-appearance:none;appearance:none;width:44px;height:26px;padding:0;border-radius:99px;position:relative;cursor:pointer}
 .switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--mute);transition:.25s}
 .switch input:checked{background:var(--heart);border-color:var(--heart);box-shadow:0 0 18px rgba(241,158,75,.5)}.switch input:checked::after{transform:translateX(18px);background:#fff}
-.pp,.bd{display:flex;gap:9px;flex-wrap:wrap}
+.pp,.bd{display:flex;gap:9px;flex-wrap:wrap;max-height:300px;overflow-y:auto;padding:4px;margin:-4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
 .pp img,.bd img{object-fit:cover;border-radius:9px;border:2px solid transparent;cursor:pointer;opacity:.65;transition:.2s}
 .pp img{width:58px;aspect-ratio:2/3}.bd img{width:104px;aspect-ratio:16/9}
 .pp img:hover,.bd img:hover{opacity:1}.pp img.on,.bd img.on{border-color:var(--amb);opacity:1;box-shadow:0 0 18px rgba(255,176,103,.45)}
@@ -191,10 +191,10 @@ async function go(){var u=$('u').value.trim(),d=$('det');if(!u)return;d.textCont
   $('ty').value=j.type;$('ti').value=j.title||'';$('yr').value=j.year||'';$('us').value=j.user||'';$('dr').value=j.director||'';if(j.date)$('dt').value=j.date;$('lk').checked=!!j.liked;$('s1').value=(j.stats&&j.stats.films)||'';$('s2').value=(j.stats&&j.stats.thisyear)||'';$('s3').value=(j.stats&&j.stats.lists)||'';$('lbl').value=j.label||'';
   if(j.rating)rating=j.rating;drawRate();if(j.review)$('rv').value=j.review;if(j.items&&j.items.length)$('it').value=j.items.join('\n');
   toggles();poster=j.poster?await loadImg(j.poster):null;bgImg=null;avatar=j.avatar?await loadImg(j.avatar):null;await loadFavs(j.posters4);
-  var pp=$('pp'),ps=j.posters||[];pp.innerHTML='';$('g6').style.display=ps.length>1?'':'none';
-  ps.forEach(function(u,i){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(u.replace('/w780/','/w185/'));if(i===0)im.classList.add('on');im.onclick=async function(){[].forEach.call(pp.children,function(x){x.classList.remove('on')});im.classList.add('on');poster=await loadImg(u);sched()};pp.appendChild(im)});
+  var pp=$('pp'),ps=j.posters||[];pp.innerHTML='';$('g6').style.display=ps.length>1?'':'none';$('g6').querySelector('label').textContent='Choose a poster ('+ps.length+')';$('g5').querySelector('label').textContent='Choose a backdrop ('+((j.backdrops||[]).length)+')';
+  ps.forEach(function(u,i){var im=document.createElement('img');im.loading='lazy';im.src=u.replace('/w780/','/w185/');if(i===0)im.classList.add('on');im.onclick=async function(){[].forEach.call(pp.children,function(x){x.classList.remove('on')});im.classList.add('on');poster=await loadImg(u);sched()};pp.appendChild(im)});
   var bd=$('bd'),bs=j.backdrops||[];bd.innerHTML='';$('g5').style.display=bs.length?'':'none';
-  bs.forEach(function(b){var im=document.createElement('img');im.src='/api/img?u='+encodeURIComponent(b);im.onclick=async function(){[].forEach.call(bd.children,function(x){x.classList.remove('on')});im.classList.add('on');bgImg=await loadImg(b);sched()};bd.appendChild(im)});if(bs.length){bgImg=await loadImg(bs[0]);bd.children[0].classList.add('on')}
+  bs.forEach(function(b){var im=document.createElement('img');im.loading='lazy';im.src=b.replace('/w1280/','/w300/');im.onclick=async function(){[].forEach.call(bd.children,function(x){x.classList.remove('on')});im.classList.add('on');bgImg=await loadImg(b);sched()};bd.appendChild(im)});if(bs.length){bgImg=await loadImg(bs[0]);bd.children[0].classList.add('on')}
   d.textContent='Fetched '+j.type+(j.user?' · @'+j.user:'')+(poster?'':' · poster couldn’t load, upload one below')+(j.tmdb&&j.tmdb!=='ok'?' · TMDB: '+j.tmdb:'')+(j.source==='feed'?(j.blocked?' · Letterboxd blocked the page ('+j.blocked.replace('Letterboxd returned ','')+'), so I used the public RSS feed instead':' · used the public RSS feed'):(j.blocked?' · Letterboxd wouldn’t let me read that page ('+j.blocked.replace('Letterboxd returned ','')+'), so I filled in what I could. Fill in the rest by hand.':''))+(j.type==='review'&&!avatar?' · no profile picture found, you can upload one below':'');
  }catch(e){d.textContent='Couldn’t fetch that ('+e.message+'). You can fill the details in by hand.'}
  sched()}
