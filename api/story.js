@@ -31,6 +31,12 @@ function ratingOf(h, t) {
   const s = (meta(h, 'twitter:data2') + ' ' + t).match(/(★{1,5})(½?)|(½)/);
   return s ? (s[1] ? s[1].length : 0) + ((s[2] || s[3]) ? 0.5 : 0) : 0;
 }
+function dateOf(h) {
+  let m = h.match(/\/diary\/for\/(\d{4})\/(\d{2})\/(\d{2})\//);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = h.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
 function reviewOf(h) {
   for (const m of h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
     try {
@@ -88,6 +94,20 @@ async function feed(user) {
     };
   }).filter(e => e.title);
 }
+async function expand(u) {
+  for (let i = 0; i < 5 && !/letterboxd\.com\/(?!s\/)/i.test(u); i++) {
+    try {
+      const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': UA } });
+      const loc = r.headers && r.headers.get && r.headers.get('location');
+      if (!loc) break;
+      u = new URL(loc, u).href;
+    } catch (e) { break; }
+  }
+  if (!/letterboxd\.com\/(?!s\/)/i.test(u)) {
+    try { u = (await fetch(u, { redirect: 'follow', headers: { 'user-agent': UA } })).url || u; } catch (e) {}
+  }
+  return u;
+}
 async function posterFor(t) {
   const k = process.env.TMDB_KEY; if (!k || !t) return '';
   try {
@@ -120,9 +140,9 @@ module.exports = async (req, res) => {
       return res.status(200).json({ posters: await Promise.all(t.map(posterFor)) });
     }
     let u = String(req.query.url || '').trim();
-    if (/^https?:\/\/boxd\.it\//i.test(u)) u = (await fetch(u, { redirect: 'follow', headers: { 'user-agent': UA } })).url;
+    if (/^https?:\/\/boxd\.it\//i.test(u)) u = await expand(u);
     const p = parse(u);
-    if (!p) return res.status(400).json({ error: 'That is not a Letterboxd link' });
+    if (!p) return res.status(400).json({ error: /boxd\.it/i.test(u) ? 'I couldn’t open that short link. Open it in your browser and paste the full letterboxd.com address instead' : 'That is not a Letterboxd link' });
     let h = '', blocked = '';
     try { h = await page(p.url); }
     catch (e) { blocked = e.message; }
@@ -135,9 +155,9 @@ module.exports = async (req, res) => {
       out.title = title;
       out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
       if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h);
-        out.date = (h.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+        out.date = dateOf(h);
         out.liked = /\bicon-liked\b/.test(h); }
-      if (p.type === 'review' && (blocked || (!out.rating && !out.review))) {
+      if (p.type === 'review' && (blocked || !out.date || (!out.rating && !out.review))) {
         try {
           const it = (await feed(p.user)).find(e => e.link.includes('/film/' + p.slug + '/'));
           if (it) {
