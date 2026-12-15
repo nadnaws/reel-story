@@ -48,6 +48,7 @@ function names(h, n) {
   while ((m = re.exec(h)) && out.length < n) { const v = dec(m[1] || m[2]); if (!out.includes(v)) out.push(v); }
   return out;
 }
+const LANGS = 'en,null,hi,ta,te,ml,kn,bn,mr,pa,ur,ko,ja,zh,fr,es,de,it,pt,ru,tr,ar,th,id,pl,nl,sv,da,no,fi,el,he,fa,vi,cs,hu,ro,uk';
 async function tmdb(title, year, id) {
   const k = process.env.TMDB_KEY;
   if (!k) return { status: 'TMDB_KEY is not set' };
@@ -62,12 +63,12 @@ async function tmdb(title, year, id) {
     if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
   }
   if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
-  const im = await j('/movie/' + f.id + '/images?include_image_language=en,null'), B = 'https://image.tmdb.org/t/p/';
+  const im = await j('/movie/' + f.id + '/images?include_image_language=' + LANGS), B = 'https://image.tmdb.org/t/p/';
   const cr = await j('/movie/' + f.id + '/credits');
   const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
   const main = f.poster_path ? B + 'w780' + f.poster_path : '';
-  const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 9);
-  return { status: 'ok', director, poster: main, posters, backdrops: (im.backdrops || []).slice(0, 6).map(b => B + 'w1280' + b.file_path) };
+  const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 200);
+  return { status: 'ok', director, poster: main, posters, backdrops: (im.backdrops || []).slice(0, 30).map(b => B + 'w1280' + b.file_path) };
 }
 
 const tag = (x, t) => { const m = x.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>', 'i')); return m ? m[1].trim() : ''; };
