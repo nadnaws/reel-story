@@ -318,6 +318,11 @@ X.score=function(c,D){c.fillStyle='#0a0a0b';c.fillRect(0,0,W,H);var g=c.createRa
  c.fillStyle='#8d939b';c.font='400 32px '+IN;c.fillText(oneLine(c,sub(D),587),410,yb+56);
  if(D.review){var f=fitBox(c,D.review,NS,'italic 400',[38,34,30,26],587,yb+130,1490,1.35);c.fillStyle='#e9e6df';c.font='italic 400 '+f.s+'px '+NS;para(c,D.review,410,yb+130,587,f.lh,f.n)}
  byline(c,D,83,1630,'#fff',28,true)};
+function lbx(c,x,y,col,sz,al){var r=sz*.4,sp=r*1.15,gap=sz*.4;c.font='500 '+sz+'px '+IN;var tw=c.measureText('on Letterboxd').width,mw=2*r+2*sp,tot=mw+gap+tw,x0=al==='center'?x-tot/2:(al==='right'?x-tot:x),cy=y-sz*.32;
+ [['#ff8000',0],['#00e054',1],['#40bcf4',2]].forEach(function(o){c.fillStyle=o[0];c.beginPath();c.arc(x0+r+o[1]*sp,cy,r,0,7);c.fill()});
+ c.textAlign='left';c.fillStyle=col;c.fillText('on Letterboxd',x0+mw+gap,y)}
+var LB={diary:[83,1749,'left','#8c8377'],vertical:[160,1850,'left','#8c8377'],quote:[540,1767,'center','rgba(255,255,255,.62)'],card:[540,1565,'center','rgba(255,255,255,.62)'],backdrop:[540,1800,'center','rgba(255,255,255,.62)'],backdrop2:[540,1797,'center','rgba(255,255,255,.62)'],cinema:[540,1599,'center','rgba(255,255,255,.62)'],ticket:[180,1287,'left','#7d7364'],poster:[997,181,'right','rgba(255,255,255,.7)'],duotone:[540,1687,'center','rgba(255,255,255,.62)'],score:[83,1747,'left','#8d939b'],top4:[540,1876,'center','#9aa0aa'],editorial:[83,1820,'left','#8c8377'],spotlight:[540,1600,'center','rgba(255,255,255,.65)']};
+Object.keys(LB).forEach(function(k){var f=X[k],o=LB[k];X[k]=function(c,D){f(c,D);c.save();c.shadowColor='transparent';lbx(c,o[0],o[1],o[3],24,o[2]);c.restore()}});
 function loadFavs(urls){return Promise.all((urls||[]).map(function(u){return u?loadImg(u):null})).then(function(a){favs=a})}
 function buildRail(){var t=$('ty').value,set=t==='profile'?'profile':(t==='list'?'list':'film');if(set===railSet)return;railSet=set;var M=set==='profile'?PN:(set==='film'?XN:{});if(!M[style])style=Object.keys(M)[0]||style;
  $('rail').innerHTML=Object.keys(M).length?Object.keys(M).map(function(k){return '<button class="tpl'+(k===style?' on':'')+'" data-s="'+k+'" type="button"><img data-s="'+k+'" alt=""><span>'+M[k]+'</span></button>'}).join(''):'<p class="note" style="padding:0 28px">Lists use one simple layout for now.</p>';sched()}
