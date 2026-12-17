@@ -97,9 +97,9 @@ const run=source=>vm.runInContext(source,ctx);
   console.log('Dock dragging, cancellation, vertical gestures, arrow keys, list sections and reduced motion passed');
   // Model the strip at phone width. Browsing and selecting are separate.
   const rail=elements.rail,tiles=rail.children;
-  assert.equal(tiles.length,11);
+  assert.equal(tiles.length,12);
   assert.equal(elements.all,undefined);
-  Object.assign(rail,{clientWidth:390,scrollWidth:1132,firstElementChild:tiles[0],
+  Object.assign(rail,{clientWidth:390,scrollWidth:1232,firstElementChild:tiles[0],
     scrollTo({left,behavior}){
       this.scrollLeft=Math.max(0,Math.min(left,this.scrollWidth-this.clientWidth));
       this.behavior=behavior;this.onscroll();
@@ -122,6 +122,8 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(rail.behavior,'smooth');
   press(tiles.at(-1),'Home');assert.equal(rail.scrollLeft,0);
   press(tiles[0],'ArrowRight');assert.equal(run('state.style'),'card');
+  press(tiles[1],'ArrowRight');assert.equal(run('state.style'),'cardreview');
+  press(tiles[2],'ArrowLeft');assert.equal(run('state.style'),'card');
   press(tiles[1],'ArrowLeft');assert.equal(run('state.style'),'diary');
   motion.matches=true;
   delete rail.clientWidth;
@@ -170,7 +172,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert(ramp.every((value,i)=>!i||Math.abs(value-ramp[i-1])<=2));
   assert(run('ticketBackground(edge)===ticketBackground(edge)'));
   console.log('Ticket exports a smooth full-width blur and reuses its background');
-  const grid=createCanvas(1080,1152),c=grid.getContext('2d');
+  const grid=createCanvas(1080,1536),c=grid.getContext('2d');
   const keys=run('[...Object.keys(films),...Object.keys(profiles),...Object.keys(lists)]');
   let i=0;
   for(ctx.key of keys){
@@ -191,7 +193,41 @@ const run=source=>vm.runInContext(source,ctx);
     if(ctx.key==='diary'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
-  assert.equal(i,15);
+  assert.equal(i,16);
+  // A review belongs only on the new card. Empty reviews keep the classic artwork.
+  run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.'};render()");
+  const classic=elements.out.toBuffer('image/png');
+  assert.match(elements.reviewTip.textContent,/Card \+ review/);
+  run("state.style='cardreview';state.rv='';render()");
+  assert(classic.equals(elements.out.toBuffer('image/png')));
+  run("applyImport({type:'review',title:'Past Lives',review:'Worth a rewatch.'},'');media={};render()");
+  assert.equal(run('state.style'),'cardreview');
+  assert.equal(elements.reviewTip.textContent,'');
+  {
+    const pen=elements.out.getContext('2d'),fill=pen.fillText,labels=[];
+    pen.fillText=function(text,x,y,...args){
+      labels.push({text,x,y});return fill.call(this,text,x,y,...args);
+    };
+    run("render()");
+    assert(labels.some(({text,x})=>text==='Worth a rewatch.'&&x===540));
+    assert.equal(labels.filter(({text})=>text==='on Letterboxd').length,1);
+    run("state={...sample(),style:'cardreview',rv:'Every scene stayed with me. '.repeat(40)};media={poster,bg,avatar:poster}");
+    for(const font of ['serif','sans','mono']){
+      ctx.font=font;
+      run("state.font=font;render()");
+      assert(run('slides.length>1 && slides.every(p=>p.rows.length<=p.n)'));
+      assert.equal(run("slides.flatMap(p=>p.rows).join(' ')"),run('state.rv.trim()'));
+      labels.length=0;
+      run("showSlide(1);render()");
+      assert.match(run("filename('png')"),/-2-of-/);
+      assert.deepEqual(labels.filter(t=>t.x===540&&t.y>=1180&&t.y<=1440).map(t=>t.text),
+        Array.from(run("slides[1].rows")));
+      assert(labels.some(t=>t.text==='2  /  '+run('slides.length')));
+      assert(labels.every(t=>t.y<1700));
+    }
+    pen.fillText=fill;
+  }
+  console.log('Poster card fallback, review import, placement and multi-story export passed');
   run("state={...sample(),style:'score',color:'#000000'};media={};render()");
   assert.equal(run('clipped'),false);
   // Text-only artwork fallback, long reviews, and unrated stories must export.
@@ -434,5 +470,5 @@ const run=source=>vm.runInContext(source,ctx);
   resolveOld({ok:true,json:async()=>({avatar:source})});await oldLookup;
   assert(run("media.avatar===poster&&state.avatar.startsWith('data:')"));
   console.log('Single bold handle, profile avatar lookup, PNG crop, explicit removal and stale lookup handling passed');
-  console.log('15 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
+  console.log('16 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
