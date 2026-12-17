@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const story = require('../api/story');
 const image = require('../api/img');
 
-async function get(t, query, handler, replies) {
+async function get(t, query, handler, replies, withArt=false) {
   const original = global.fetch, key = process.env.TMDB_KEY;
   t.after(() => {
     global.fetch = original;
@@ -11,6 +11,7 @@ async function get(t, query, handler, replies) {
     else process.env.TMDB_KEY = key;
   });
   delete process.env.TMDB_KEY;
+  if(withArt)process.env.TMDB_KEY='test';
   const calls = [];
   global.fetch = async (url) => {
     calls.push(String(url));
@@ -54,4 +55,60 @@ test('list import preserves ten titles',async t=>{
   const html=Array.from({length:10},(_,i)=>'<img alt="Poster for Film '+i+'">').join('');
   const r=await get(t,{url:'https://letterboxd.com/person/list/my-films/'},story,[new Response(html)]);
   assert.equal(r.body.items.length,10);assert.equal(r.body.type,'list');
+});
+
+test('collection keeps order, selects four covers, and passes the year to artwork search',async t=>{
+  const names=Array.from({length:12},(_,i)=>'Name '+i+' (2000)');
+  const html='<meta property="og:title" content="At night, a list of films by Person"><ol class="poster-list">'+
+    names.map(n=>'<li><div data-item-name="Film" data-item-full-display-name="'+n+'" data-item-type="film"></div></li>').join('')+
+    '</ol><img alt="Poster for Other">';
+  const artwork=['a','b',null,'d'].map(p=>Response.json({results:p?[{poster_path:'/'+p+'.jpg'}]:[]}));
+  const r=await get(t,{url:'https://letterboxd.com/person/list/at-night/'},story,[new Response(html),...artwork],true);
+  assert.equal(r.body.title,'At night');assert.equal(r.body.hasMore,true);
+  assert.deepEqual(r.body.items,names.slice(0,10));assert.equal(r.calls.length,5);
+  assert.match(r.calls[1],/query=Name%200&year=2000/);
+  assert.deepEqual(r.body.posters4.map(p=>p.split('/').pop()),['a.jpg','b.jpg','','d.jpg']);
+});
+test('structured list metadata takes precedence over recommendations',async t=>{
+  const html='<img alt="Poster for Unrelated"><script type="application/ld+json">'+
+    JSON.stringify({'@type':'ItemList',itemListElement:[{item:{name:'Past Lives'}},{item:{name:'Before Sunrise'}}]})+'</script>';
+  const r=await get(t,{url:'https://letterboxd.com/person/list/at-night/'},story,[new Response(html)]);
+  assert.deepEqual(r.body.items,['Past Lives','Before Sunrise']);assert.equal(r.body.hasMore,false);
+});
+
+test('recent watches keep distinct rewatches, sort by watch date and exclude unrelated entries',async t=>{
+  const first='https://letterboxd.com/ana/film/portrait/',second=first+'2/';
+  const watch=(url,date)=>`<item><link>${url}</link>
+    <letterboxd:filmTitle><![CDATA[Portrait &amp; Light]]></letterboxd:filmTitle>
+    <letterboxd:filmYear>2019</letterboxd:filmYear><letterboxd:watchedDate>${date}</letterboxd:watchedDate>
+    <letterboxd:memberRating>4.5</letterboxd:memberRating><letterboxd:memberLike>Yes</letterboxd:memberLike>
+    <description><![CDATA[<p><img src="https://a.ltrbxd.com/poster.jpg"/></p><p>Beautiful.</p><p>Again!</p>]]></description></item>`;
+  const xml='<rss>'+watch(first,'2026-05-04')+watch(second,'2026-06-03')+watch(first,'2026-05-04')+
+    watch('https://letterboxd.com/ana/list/list/','')+watch('https://letterboxd.com/other/film/d/','')+'</rss>';
+  const r=await get(t,{recent:'Ana'},story,[new Response(xml)]);
+  assert.equal(r.code,200);assert.deepEqual(r.calls,['https://letterboxd.com/Ana/rss/']);
+  assert.deepEqual(r.body.entries.map(e=>e.url),[second,first]);
+  assert.deepEqual(r.body.entries[0],{url:second,title:'Portrait & Light',year:'2019',date:'2026-06-03',
+    rating:4.5,liked:true,poster:'https://a.ltrbxd.com/poster.jpg',review:'Beautiful.\n\nAgain!'});
+});
+test('recent watches reject invalid usernames before fetching',async t=>{
+  const r=await get(t,{recent:'a/b'},story,[]);
+  assert.equal(r.code,400);assert.equal(r.calls.length,0);
+});
+test('a public account can have an empty diary',async t=>{
+  const r=await get(t,{recent:'ana'},story,[new Response('<rss><channel></channel></rss>')]);
+  assert.deepEqual(r.body,{user:'ana',entries:[]});
+});
+test('unknown usernames are not saved as empty accounts',async t=>{
+  const missing=await get(t,{recent:'ana'},story,[new Response('',{status:404})]);
+  assert.equal(missing.code,404);
+});
+test('unavailable feeds are not saved as empty accounts',async t=>{
+  const invalid=await get(t,{recent:'ana'},story,[new Response('<html>Try later</html>')]);
+  assert.equal(invalid.code,502);
+});
+test('only four most recent entries are sent to the picker',async t=>{
+  const feed=Array.from({length:7},(_,i)=>`<item><link>https://letterboxd.com/ana/film/test-${i}/</link><letterboxd:filmTitle>Film ${i}</letterboxd:filmTitle><letterboxd:watchedDate>2026-04-0${i+1}</letterboxd:watchedDate></item>`).join('');
+  const r=await get(t,{recent:'ana'},story,[new Response(feed)]);
+  assert.deepEqual(r.body.entries.map(e=>e.title),['Film 6','Film 5','Film 4','Film 3']);
 });

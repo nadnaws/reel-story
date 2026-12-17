@@ -6,7 +6,7 @@ const elements={}, listeners={};
 function element(tag='button'){
   if(tag==='canvas'){
     let c=createCanvas(216,384);
-    c.dataset={};c.setAttribute=()=>{};c.toBlob=fn=>fn(new Blob([c.toBuffer('image/png')],{type:'image/png'}));
+    c.dataset={};c.style={};c.setAttribute=()=>{};c.toBlob=fn=>fn(new Blob([c.toBuffer('image/png')],{type:'image/png'}));
     return c;
   }
   return {tag,style:{setProperty(){}},dataset:{},children:[],value:'',classList:{toggle(){},add(){},remove(){}},
@@ -21,12 +21,29 @@ for(const [,id] of html.matchAll(/ id="([\w-]+)"/g)){
   elements[id].firstElementChild=element();elements[id].lastElementChild=element();
   elements[id].parentNode=element();elements[id].parentNode.lastElementChild=element();
 }
+for(const id of ['starControl','heartControl']){
+  elements[id]=element('canvas');
+  elements[id].width=id==='starControl'?620:80;
+  elements[id].height=id==='starControl'?124:80;
+}
 elements.out=element('canvas');elements.out.width=1080;elements.out.height=1920;
-const document={getElementById(id){assert(elements[id],id);return elements[id]},createElement:element,querySelector:()=>({...element(),lastChild:{}}),querySelectorAll:()=>[],addEventListener(k,fn){listeners[k]=fn}};
+const dock=element('nav');
+dock.style={setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}};
+dock.setPointerCapture=id=>dock.captured=id;
+const tabs=Array.from(html.matchAll(/data-t="(\w+)" aria-controls="([^"]+)"/g),([,t,panel])=>{
+  assert(elements[panel]);
+  return {...element(),dataset:{t},contains(el){return el===this},getBoundingClientRect(){return {left:10,width:90}}};
+});
+const panels=tabs.map(({dataset:{t}})=>Object.assign(elements['pane-'+t],{dataset:{pane:t}}));
+const motion={matches:true};
+let animations=0;
+for(const el of [...panels,elements.out,elements.feedback])el.animate=()=>{animations++;return {cancel(){}}};
+const document={getElementById(id){assert(elements[id],id);return elements[id]},createElement:element,querySelector:q=>q==='nav'?dock:{...element(),lastChild:{}},
+  querySelectorAll:q=>q==='nav button'?tabs:q==='[data-pane]'?panels:[],addEventListener(k,fn){listeners[k]=fn}};
 let shared,requestCount=0;
 const ctx=vm.createContext({document,console,File,Blob,atob,URL,AbortController,
   Image:class extends require("@napi-rs/canvas").Image{set src(url){super.src=fs.readFileSync(url)}},
-  matchMedia:()=>({matches:true}),requestAnimationFrame(){},cancelAnimationFrame(){},clearTimeout,setTimeout(){},
+  matchMedia:q=>q.includes('reduced-motion')?motion:{matches:true},requestAnimationFrame(){},cancelAnimationFrame(){},clearTimeout,setTimeout(){},
   navigator:{canShare:()=>true,share:async({files})=>{shared=files[0]}},
   fetch:async()=>{requestCount++;return {ok:true,json:async()=>({title:'No stars',type:'film'})}}
 });
@@ -36,22 +53,118 @@ const run=source=>vm.runInContext(source,ctx);
   run(files);
   await new Promise(resolve=>setTimeout(resolve,80));
   run('media={poster,bg,favs:[poster]};loading=false;setActions();render()');
-  const grid=createCanvas(1080,1536),c=grid.getContext('2d');
+  // Check gesture arbitration and the sliding lens for both dock widths.
+  assert.equal(dock.style['--tabs'],4);
+  const [styles,art,text,details]=tabs;
+  const pointer={target:styles,isPrimary:true,button:0,buttons:1,pointerId:2,clientX:55,clientY:15};
+  dock.onpointerdown(pointer);
+  dock.onpointermove({...pointer,clientX:56,clientY:34});
+  assert.equal(dock.captured,undefined);
+  dock.onpointerdown(pointer);
+  dock.onpointermove({...pointer,clientX:224});
+  assert.equal(dock.captured,2);
+  dock.onlostpointercapture(pointer);
+  assert.ok(dock.style['--drag-slot']>1.8);
+  dock.onpointerup({...pointer,type:'pointerup'});
+  assert.equal(dock.style['--slot'],2);
+  assert.equal(text['aria-pressed'],'true');
+  assert.deepEqual(panels.filter(p=>!p.hidden).map(p=>p.dataset.pane),['text']);
+  assert.equal(animations,0,'reduced motion');
+  motion.matches=false;
+  dock.onkeydown({key:'ArrowRight',target:text,preventDefault(){}});
+  assert.equal(details['aria-pressed'],'true');
+  assert.ok(animations>0);
+  const previous=animations;
+  run("refresh();render();render()");
+  assert.equal(animations,previous,'ordinary edits must not restart transitions');
+  run("state.ty='list';ensureStyle();refresh()");
+  assert.equal(art.hidden,true);
+  assert.equal(dock.style['--tabs'],3);
+  assert.equal(dock.style['--slot'],2);
+  dock.onkeydown({key:'ArrowLeft',target:details,preventDefault(){}});
+  assert.equal(dock.style['--slot'],1);
+  assert.equal(elements.textLabel.textContent,'Films');
+  dock.onpointerdown(pointer);
+  dock.onpointermove({...pointer,clientX:25});
+  dock.onpointercancel({...pointer,type:'pointercancel'});
+  assert.equal(dock.style['--drag-slot'],undefined);
+  assert.equal(dock.style['--slot'],1);
+  run("state=sample();ensureStyle();refresh()");
+  assert.equal(art.hidden,false);
+  assert.equal(dock.style['--slot'],2);
+  styles.click();
+  motion.matches=true;
+  console.log('Dock dragging, cancellation, vertical gestures, arrow keys, list sections and reduced motion passed');
+  // Guard the flat shoulders, central notch and tip positions in 24-unit space.
+  for(const [name,width,edges] of [
+    ['star',120,[[12,.5,18.5],[6,8.3,22.4],[2,8.3,10.7]]],
+    ['heart',240,[[12,5.3,21.7],[6,2.4,16.6],[2,3.9,12.8]]]
+  ]){
+    const icon=createCanvas(240,240),pen=icon.getContext('2d');
+    ctx[name](pen,120,120,width);
+    for(const [x,top,bottom] of edges){
+      const data=pen.getImageData(x*10,0,1,240).data;
+      const inside=Array.from({length:240},(_,j)=>data[4*j+3]>127);
+      assert(Math.abs(inside.indexOf(true)/10-top)<.55,name+' upper contour');
+      assert(Math.abs((inside.lastIndexOf(true)+1)/10-bottom)<.55,name+' lower contour');
+    }
+  }
+  // Sample the active and inactive portions of the half-star and like button.
+  const pixel=(canvas,x,y)=>Array.from(canvas.getContext('2d').getImageData(x,y,1,1).data);
+  run("state.color='#b99aff';state.liked=true;refresh()");
+  assert.deepEqual(pixel(elements.starControl,544,64),[0,224,84,255]);
+  assert.deepEqual(pixel(elements.starControl,572,64),[73,73,79,255]);
+  assert.deepEqual(pixel(elements.heartControl,40,40),[255,128,0,255]);
+  run("drawLikeControl(false);drawRatingControl(0)");
+  assert.deepEqual(pixel(elements.heartControl,40,40),[150,150,158,255]);
+  assert.deepEqual(pixel(elements.starControl,62,64),[73,73,79,255]);
+  run("refresh()");
+  const grid=createCanvas(1080,1152),c=grid.getContext('2d');
   const keys=run('[...Object.keys(films),...Object.keys(profiles),...Object.keys(lists)]');
   let i=0;
   for(ctx.key of keys){
     run("state.style=key;state.ty=profiles[key]?'profile':lists[key]?'list':'review';state.it='Past Lives\\nAftersun\\nAnora\\nMoonlight';render()");
+    if (run('isFilm()')) {
+      // Count exact active fill pixels. The tiny Letterboxd footer also uses these
+      // colors, so require an area larger than the footer's colored dots.
+      const pixels=elements.out.getContext('2d').getImageData(0,0,1080,1920).data;
+      let green=0,orange=0;
+      for(let k=0;k<pixels.length;k+=4){
+        if(pixels[k]===0&&pixels[k+1]===224&&pixels[k+2]===84)green++;
+        if(pixels[k]===255&&pixels[k+1]===128&&pixels[k+2]===0)orange++;
+      }
+      if(ctx.key!=='score')assert(green>1000,ctx.key+' lost green stars');
+      assert(orange>480,ctx.key+' lost orange heart');
+    }
     c.drawImage(elements.out,i%5*216,Math.floor(i/5)*384,216,384);i++;
-    if(ctx.key==='cinema'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
+    if(ctx.key==='diary'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
-  assert.equal(i,17);
-  for(const retired of ['gallery','credits']){
+  assert.equal(i,15);
+  assert.equal(run("Object.keys(profiles).join()"),'editorial');
+  for(const old of ['top4','spotlight']){
+    ctx.old=old;
+    run("state={...blank(),ty:'profile',style:old,ti:'Ana',it:'Moonlight'};ensureStyle();render()");
+    assert.equal(run("state.style"),'editorial');
+    assert.equal(run("state.it"),'Moonlight');
+    assert.equal(run("typeof X[old]"),'undefined');
+  }
+  run("state={...blank(),ty:'list',ti:'Somewhere in Time',us:'cinephile'};ensureStyle();refresh()");
+  assert.equal(run("state.style"),'collection');
+  for(const count of [0,1,4,6,10,11]){
+    ctx.count=count;
+    run("state.it=Array.from({length:count},(_,i)=>'An exceptionally long title for a list of my most beloved films '+i+' (2023)').join('\\n');state.ti='Long list title '.repeat(9);media.favs=[];render()");
+    assert.equal(run('data().items.length'),Math.min(count,10));
+    run('media.favs=[poster,poster,poster,poster];render()');
+  }
+  run("state.ty='list';state.style='paper';ensureStyle()");
+  assert.equal(run('state.style'),'paper');
+  for(const retired of ['gallery','credits','cinema']){
     ctx.retired=retired;
     assert(!keys.includes(retired));
     assert.equal(run('typeof X[retired]'),'undefined');
     run("state={...sample(),ty:'review',style:retired,rv:'Saved review'};ensureStyle();render()");
-    assert.equal(run('state.style'),'cinema');
+    assert.equal(run('state.style'),'diary');
     assert.equal(run('state.rv'),'Saved review');
   }
   run("state=sample();sync();media={poster,bg,favs:[]};state.rv='Very long words '.repeat(90);render()");
@@ -60,9 +173,22 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(run("slides.flatMap(x=>x.rows).join(' ')"),run('state.rv.trim()'));
   run("showSlide(1);render()");
   assert.match(run("filename('png')"),/-2-of-/);
-  run("state.style='ticket';render()");
+  const firstPageCapacity=run('slides[0].n');
+  run("state.ti='A long title '.repeat(5);render()");
+  assert(run('slides[0].n')<firstPageCapacity);
+  run("state.liked=false;state.rating=0;render()");
+  assert(run('slides[0].n')>firstPageCapacity);
+  for(const font of ['serif','sans','mono']){
+    ctx.font=font;
+    run("state.font=font;render()");
+    assert(run("slides.every(page=>page.rows.length<=page.n)"));
+    assert.equal(run("slides.flatMap(x=>x.rows).join(' ')"),run('state.rv.trim()'));
+    run("showSlide(slides.length-1);render()");
+    assert.equal(run('clipped'),false);
+  }
+  run("state={...sample(),rv:state.rv,style:'ticket'};render()");
   assert.equal(run('clipped'),true);
-  run("state.style='cinema'");
+  run("state.style='diary'");
   run("state.rv='Most recent edit';change({rating:3});$('undo').click()");
   assert.equal(run('state.rating'),4.5);
   run("$('redo').click()");assert.equal(run('state.rating'),3);
@@ -77,5 +203,59 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(run("normalize('https://notletterboxd.com/film/test/')"),'');
   await run("importLink()");
   assert.equal(requestCount,1);assert.equal(run('state.rating'),0);assert.equal(run('state.rv'),'');
-  console.log('17 layouts, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
+  // Exercise the onboarding script twice to simulate reopening the page.
+  const diary=fs.readFileSync('diary.js','utf8'),saved=new Map(),calls=[];
+  ctx.localStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+  ctx.location={hash:''};
+  const el=elements;
+  let focus;
+  el.welcome.showModal=()=>el.welcome.open=true;
+  el.welcome.close=()=>{el.welcome.open=false;el.welcome.onclose()};
+  el.u.focus=()=>focus='url';el.handle.select=()=>{};
+  const entries=Array.from({length:5},(_,i)=>({url:'https://letterboxd.com/ana/film/past-lives/'+(i+1)+'/',
+    title:'Past Lives',rating:4.5,year:'2023',date:'2026-10-12',review:'Rewatch '+i,liked:true,poster:''}));
+  let fail=false;
+  ctx.fetch=async url=>{
+    calls.push(url);
+    if(url.includes('?url='))return {ok:false};
+    return {ok:!fail,json:async()=>fail?{error:'Unknown user'}:{entries}};
+  };
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  const submit=async text=>{el.handle.value=text;el.usernameForm.onsubmit({preventDefault(){}});await settle()};
+  run(diary);
+  assert(el.welcome.open&&!el.usernameForm.hidden);assert.equal(calls.length,0);
+  await submit('bad/name');assert.equal(calls.length,0);
+  fail=true;await submit('missing');assert.equal(saved.size,0);assert.equal(el.diaryStatus.textContent,'Unknown user');
+  fail=false;await submit('@ana');
+  assert.equal(calls.at(-1),'/api/story?recent=ana');
+  assert.equal(el.currentUser.textContent,'@ana');
+  assert.equal(el.watchList.children.length,4);
+  assert.equal(el.skipWelcome.textContent,'Other movie');
+  assert.deepEqual([...saved.values()],['ana']);
+  el.watchList.children[2].click();await settle();
+  assert(!el.welcome.open);assert.equal(run('state.url'),entries[2].url);
+  assert.equal(run('state.us'),'ana');assert.equal(run('state.rv'),'Rewatch 2');
+  assert.equal(run('state.rating'),4.5);assert.equal(run('state.dt'),'2026-10-12');
+  run("diaryUsername=''");run(diary);await settle();
+  assert(el.welcome.open&&el.usernameForm.hidden);assert.equal(el.currentUser.textContent,'@ana');
+  assert.equal(el.watchList.children.length,4);assert.equal(calls.at(-1),'/api/story?recent=ana');
+  el.skipWelcome.click();
+  assert.equal(el.u.value,'');assert.equal(focus,'url');assert(!el.welcome.open);
+  assert.equal(run('state.rv'),'Rewatch 2');
+  el.recentBtn.click();await settle();el.switchUser.click();
+  fail=true;await submit('unknown');assert.deepEqual([...saved.values()],['ana']);
+  fail=false;await submit('https://letterboxd.com/alex/');assert.deepEqual([...saved.values()],['alex']);
+  el.switchUser.click();el.forgetUser.click();assert.equal(saved.size,0);
+  assert.equal(run('state.rv'),'Rewatch 2');
+  el.skipWelcome.click();assert(!el.welcome.open);
+  ctx.localStorage.setItem=()=>{throw Error('storage blocked')};
+  el.recentBtn.click();await submit('ana');
+  assert.match(el.diaryStatus.textContent,/storage is unavailable/);
+  assert.equal(el.watchList.children.length,4);
+  fail=true;el.refreshDiary.click();await settle();
+  assert.equal(el.skipWelcome.textContent,'Other movie');
+  assert.equal(el.diaryStatus.textContent,'Unknown user');
+  el.skipWelcome.click();assert(!el.welcome.open);
+  console.log('Setup, saved handle, four recent watches, rewatch import, Other movie, switching and forgetting passed');
+  console.log('15 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
