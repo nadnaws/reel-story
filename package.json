@@ -1,1 +1,11 @@
-{"name":"reel-story","private":true}
+{
+  "name": "reel-story",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/api.test.cjs",
+    "test:render": "node test/render.cjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}
