@@ -1,7 +1,7 @@
 // GET /api/story?url=<letterboxd link>  ->  JSON used by the studio page
 const UA = 'Mozilla/5.0 (compatible; ReelStory/1.0)';
-const dec = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d))
+const dec = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(Math.min(0x10ffff,parseInt(h, 16))))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Math.min(0x10ffff,+d)))
   .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const meta = (h, k) => {
   const m = h.match(new RegExp('<meta[^>]+(?:property|name)="' + k + '"[^>]*content="([^"]*)"', 'i')) ||
@@ -12,16 +12,18 @@ const nice = s => s.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 const strip = h => dec(h.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>\s*<p[^>]*>/gi, '\n\n').replace(/<[^>]+>/g, '')).trim();
 
 function parse(u) {
-  const m = u.match(/letterboxd\.com\/(.+)/i); if (!m) return null;
-  const p = m[1].split(/[?#]/)[0].split('/').filter(Boolean), B = 'https://letterboxd.com/';
+  let link;
+  try { link = new URL(u); } catch { return null; }
+  if (!['https:', 'http:'].includes(link.protocol) || !['letterboxd.com','www.letterboxd.com'].includes(link.hostname) || link.port || link.username || link.password) return null;
+  const p = link.pathname.split('/').filter(Boolean), B = 'https://letterboxd.com/';
   if (p[1] === 'film' && p[2]) return { type: 'review', user: p[0], slug: p[2], url: B + p.join('/') + '/' };
   if (p[0] === 'film' && p[1]) return { type: 'film', slug: p[1], url: B + 'film/' + p[1] + '/' };
   if (p[1] === 'list' && p[2]) return { type: 'list', user: p[0], slug: p[2], url: B + p.join('/') + '/' };
-  if (p.length === 1 && !['films', 'lists', 'members', 'journal', 'search'].includes(p[0])) return { type: 'profile', user: p[0], url: B + p[0] + '/' };
+  if (p.length === 1 && !['film', 'films', 'lists', 'members', 'journal', 'search', 's'].includes(p[0])) return { type: 'profile', user: p[0], url: B + p[0] + '/' };
   return null;
 }
 async function page(url) {
-  const r = await fetch(url, { headers: { 'user-agent': UA, 'accept-language': 'en' } });
+  const r = await fetch(url, { signal: AbortSignal.timeout(5500), headers: { 'user-agent': UA, 'accept-language': 'en' } });
   if (!r.ok) throw new Error('Letterboxd returned ' + r.status);
   return r.text();
 }
@@ -59,7 +61,7 @@ async function tmdb(title, year, id) {
   const k = process.env.TMDB_KEY;
   if (!k) return { status: 'TMDB_KEY is not set' };
   if (!title && !id) return { status: 'no title' };
-  const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + k)).json();
+  const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(4000)})).json();
   let f = null, s = {};
   if (id) { const d = await j('/movie/' + id); if (d && d.id) f = d; }
   if (!f) {
@@ -69,18 +71,21 @@ async function tmdb(title, year, id) {
     if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
   }
   if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
-  const im = await j('/movie/' + f.id + '/images?include_image_language=' + LANGS), B = 'https://image.tmdb.org/t/p/';
-  const cr = await j('/movie/' + f.id + '/credits');
+  const [im, cr] = await Promise.all([
+    j('/movie/' + f.id + '/images?include_image_language=' + LANGS).catch(() => ({})),
+    j('/movie/' + f.id + '/credits').catch(() => ({}))
+  ]);
+  const B = 'https://image.tmdb.org/t/p/';
   const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
   const main = f.poster_path ? B + 'w780' + f.poster_path : '';
   const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 200);
-  return { status: 'ok', director, poster: main, posters, backdrops: (im.backdrops || []).slice(0, 30).map(b => B + 'w1280' + b.file_path) };
+  return { status: 'ok', director, year: (f.release_date || '').slice(0,4), poster: main || posters[0], posters, backdrops: (im.backdrops || []).slice(0, 30).map(b => B + 'w1280' + b.file_path) };
 }
 
 const tag = (x, t) => { const m = x.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>', 'i')); return m ? m[1].trim() : ''; };
 const cdata = x => dec(x.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1'));
 async function feed(user) {
-  const r = await fetch('https://letterboxd.com/' + encodeURIComponent(user) + '/rss/', { headers: { 'user-agent': UA, accept: 'application/rss+xml,text/xml,*/*' } });
+  const r = await fetch('https://letterboxd.com/' + encodeURIComponent(user) + '/rss/', { signal: AbortSignal.timeout(4500), headers: { 'user-agent': UA, accept: 'application/rss+xml,text/xml,*/*' } });
   if (!r.ok) throw new Error('feed returned ' + r.status);
   const xml = await r.text();
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
@@ -95,23 +100,26 @@ async function feed(user) {
   }).filter(e => e.title);
 }
 async function expand(u) {
-  for (let i = 0; i < 5 && !/letterboxd\.com\/(?!s\/)/i.test(u); i++) {
+  const signal = AbortSignal.timeout(4500);
+  for (let i=0; i<5; i++) {
     try {
-      const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': UA } });
-      const loc = r.headers && r.headers.get && r.headers.get('location');
-      if (!loc) break;
-      u = new URL(loc, u).href;
-    } catch (e) { break; }
+      const link = new URL(u);
+      if (!['boxd.it', 'letterboxd.com', 'www.letterboxd.com'].includes(link.hostname) ||
+          !['https:', 'http:'].includes(link.protocol) || link.username || link.password || link.port) return '';
+      if (link.hostname !== 'boxd.it' && !link.pathname.startsWith('/s/')) return link.href;
+      link.protocol = 'https:';
+      const r = await fetch(link, { signal, redirect: 'manual', headers: { 'user-agent': UA } });
+      const loc = r.headers.get('location');
+      if (!loc) return '';
+      u = new URL(loc, link).href;
+    } catch { return ''; }
   }
-  if (!/letterboxd\.com\/(?!s\/)/i.test(u)) {
-    try { u = (await fetch(u, { redirect: 'follow', headers: { 'user-agent': UA } })).url || u; } catch (e) {}
-  }
-  return u;
+  return '';
 }
 async function posterFor(t) {
   const k = process.env.TMDB_KEY; if (!k || !t) return '';
   try {
-    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + encodeURIComponent(t) + '&api_key=' + k)).json();
+    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + encodeURIComponent(t) + '&api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(5000)})).json();
     const f = r.results && r.results[0];
     return f && f.poster_path ? 'https://image.tmdb.org/t/p/w500' + f.poster_path : '';
   } catch (e) { return ''; }
@@ -140,9 +148,10 @@ module.exports = async (req, res) => {
       return res.status(200).json({ posters: await Promise.all(t.map(posterFor)) });
     }
     let u = String(req.query.url || '').trim();
-    if (/^https?:\/\/boxd\.it\//i.test(u)) u = await expand(u);
+    const short = /^https?:\/\/(?:boxd\.it\/|(?:www\.)?letterboxd\.com\/s\/)/i.test(u);
+    if (short) u = await expand(u);
     const p = parse(u);
-    if (!p) return res.status(400).json({ error: /boxd\.it/i.test(u) ? 'I couldn’t open that short link. Open it in your browser and paste the full letterboxd.com address instead' : 'That is not a Letterboxd link' });
+    if (!p) return res.status(400).json({ error: short ? 'I couldn’t open that short link. Open it in your browser and paste the full letterboxd.com address instead' : 'That is not a Letterboxd link' });
     let h = '', blocked = '';
     try { h = await page(p.url); }
     catch (e) { blocked = e.message; }
@@ -159,14 +168,15 @@ module.exports = async (req, res) => {
         out.liked = /\bicon-liked\b/.test(h); }
       if (p.type === 'review' && (blocked || !out.date || (!out.rating && !out.review))) {
         try {
-          const it = (await feed(p.user)).find(e => e.link.includes('/film/' + p.slug + '/'));
+          const it = (await feed(p.user)).find(e => parse(e.link)?.url === p.url);
           if (it) {
-            out.title = it.title; out.year = it.year || out.year; out.rating = it.rating; out.liked = it.liked;
-            out.review = out.review || it.review; out.date = it.date || out.date; out.tmdbId = it.tmdb; out.feedImg = it.img; out.source = 'feed';
+            out.title = it.title; out.year = it.year || out.year; out.rating = it.rating || out.rating; out.liked = it.liked || out.liked;
+            out.review = it.review || out.review; out.date = it.date || out.date; out.tmdbId = it.tmdb; out.feedImg = it.img; out.source = 'feed';
           }
         } catch (e) {}
       }
-      const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId), p.user ? (avatarFrom(h) ? Promise.resolve(avatarFrom(h)) : avatarOf(p.user)) : Promise.resolve('')]);
+      const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'})), p.user ? (avatarFrom(h) ? Promise.resolve(avatarFrom(h)) : avatarOf(p.user)) : Promise.resolve('')]);
+      out.year = out.year || t.year || '';
       out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
       out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
     } else if (p.type === 'list') {
@@ -187,5 +197,5 @@ module.exports = async (req, res) => {
     if (blocked) out.blocked = blocked;
     res.setHeader('Cache-Control', blocked ? 'no-store' : 's-maxage=600');
     res.status(200).json(out);
-  } catch (e) { res.status(502).json({ error: e.message }); }
+  } catch (e) { res.status(502).json({ error: 'Unable to import this page.' }); }
 };
