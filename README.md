@@ -18,7 +18,7 @@ The history button beside the link field reopens the picker. Tap the username to
 
 1. Copy the review link from Letterboxd and paste it into Premiere. Pasting starts the import. A film link has no personal review or rating.
 2. Check the text and stars under Review. Tap the left half of a star for a half point. Tap the same rating again to clear it.
-3. Swipe left through Styles and tap a template. Score pairs your rating with the film’s artwork and a full-width review. Diary breaks a long review into numbered stories. Use the arrows to preview each page and share them one at a time. Other styles can shorten or omit a review.
+3. Swipe left through Styles and tap a template. Score pairs your rating with the film’s artwork and a full-width review. **Card + review** keeps the centered poster and adds your review below the rating. Both Diary and Card + review split long reviews into numbered stories. Use the arrows to preview each page and share them one at a time. Other styles can shorten or omit a review.
 4. Tap **Share story** and select Instagram Stories if offered. Otherwise use **Export** to download a PNG or JPEG, then add it from your photo library. **Copy Letterboxd link** gives you the URL for Instagram’s link sticker. The app never posts automatically.
 
 Tap a section or slide across the floating bar and release to switch sections. With the bar focused, use the arrow keys, Home or End. The editor follows your device’s reduced motion preference. Visual effects stay out of the exported story.
@@ -39,6 +39,6 @@ The most recent draft, including resized uploads, stays in IndexedDB on the curr
 
 ## Tests
 
-Run `npm test` for API, app installation and offline fallback tests. After `npm install`, use `npm run test:render` to exercise the 15 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
+Run `npm test` for API, app installation and offline fallback tests. After `npm install`, use `npm run test:render` to exercise the 16 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
 
 Premiere is independent of Letterboxd Limited. This product uses the TMDB API but is not endorsed or certified by TMDB.
