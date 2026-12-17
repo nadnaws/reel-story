@@ -10,7 +10,7 @@ Launch Premiere from its icon for the standalone editor. You may need to enter y
 
 ## Recently watched
 
-Enter a public Letterboxd username once. A short Premiere intro plays after the first successful lookup. Tap to skip it. Returning users and people with reduced motion enabled go straight to their recent films. Premiere remembers the handle in this browser and loads the latest four public diary entries each time you return. Tap a film to open its review and rating. **Other movie** opens the editor with the link field ready to paste. You can also skip setup.
+Enter a public Letterboxd username once. A short Premiere intro plays after the first successful lookup. On later launches, a personalized “Welcome back” intro plays while the diary loads. Tap anywhere to skip, or enable reduced motion to bypass both intros. Opening recent films from the editor skips the intro. Premiere remembers the handle in this browser and loads the latest four public diary entries each time you return. Tap a film to open its review and rating. **Other movie** opens the editor with the link field ready to paste. You can also skip setup.
 
 The history button beside the link field reopens the picker. Tap the username to switch or forget it. The saved username is independent of your story draft. No password or Letterboxd sign-in is needed. If browser storage is blocked, the username lasts only for the current page. The picker requests the public RSS feed through the app server and keeps individual rewatches separate.
 

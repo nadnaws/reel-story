@@ -4,26 +4,48 @@
   const demo=typeof previewWatches!=='undefined';
   const key=demo?'premiere.preview.username':'premiere.letterboxd.username';
   const valid=user=>/^[a-z0-9_]{1,40}$/i.test(user);
-  const shell=$('welcomeShell'),opening=$('opening');
-  let pending,introTimer;
-  function finishIntro(){
-    if(opening.hidden)return;
+  const shell=$('welcomeShell'),opening=$('opening'),returnIntro=$('returnIntro');
+  let pending,introTimer,activeIntro;
+  function finishIntro(animate=false){
+    if(!activeIntro)return;
     clearTimeout(introTimer);
-    opening.hidden=true;shell.hidden=false;
-    if(dialog.open){
-      reveal(shell,{opacity:0,transform:'translateY(6px)'},250);
-      $('welcomeTitle').focus({preventScroll:true});
+    const first=activeIntro===opening;
+    const move=!first&&animate&&dialog.open&&!reducedMotion.matches;
+    const from=move&&$('openingBrand').getBoundingClientRect();
+    activeIntro.hidden=true;activeIntro=null;shell.hidden=false;
+    if(!dialog.open)return;
+    $('welcomeTitle').focus({preventScroll:true});
+    if(first)reveal(shell,{opacity:0,transform:'translateY(6px)'},250);
+    if(!move)return;
+
+    // Use the actual header position, including the safe area and short screens.
+    const brand=$('welcomeBrand'),to=brand.getBoundingClientRect();
+    if(from.width&&to.width&&brand.animate){
+      const dx=from.left+from.width/2-to.left-to.width/2;
+      const dy=from.top+from.height/2-to.top-to.height/2;
+      const transform='translate('+dx+'px,'+dy+'px) scale('+from.width/to.width+')';
+      reveal(brand,{opacity:1,transform},420);
     }
+    reveal($('welcomeContent'),{opacity:0,transform:'translateY(12px)'},370);
   }
-  function startIntro(){
-    shell.hidden=true;opening.hidden=false;
-    opening.focus({preventScroll:true});
-    introTimer=setTimeout(finishIntro,1450);
+  function startIntro(intro){
+    if(reducedMotion.matches||!dialog.open)return;
+    const duration=intro===opening?1450:1350;
+    if(intro===returnIntro){
+      $('openingUser').textContent='@'+diaryUsername;
+      intro.setAttribute('aria-label','Welcome back, @'+diaryUsername+'. Skip Premiere intro');
+      intro.style.setProperty('--intro-time',duration+'ms');
+    }
+    activeIntro=intro;
+    shell.hidden=true;intro.hidden=false;
+    intro.focus({preventScroll:true});
+    introTimer=setTimeout(()=>finishIntro(true),duration);
   }
-  opening.onclick=finishIntro;
+  opening.onclick=returnIntro.onclick=()=>finishIntro();
   dialog.oncancel=event=>{
-    if(!opening.hidden){event.preventDefault();finishIntro()}
+    if(activeIntro){event.preventDefault();finishIntro()}
   };
+  reducedMotion.addEventListener?.('change',event=>{if(event.matches)finishIntro()});
   function setUser(user){
     diaryUsername=user;
     const label=user?'Recently watched by @'+user:'Recently watched';
@@ -60,11 +82,15 @@
     dialog.scrollTop=0;
     if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
-  function open(){
+  function open(launch=false){
     setMenu(false);
     screen(!!diaryUsername);
     dialog.showModal();
-    if(diaryUsername)lookup(diaryUsername);
+    if(diaryUsername){
+      // A launch and the diary fetch run together. Reopening the picker is instant.
+      if(launch)startIntro(returnIntro);
+      lookup(diaryUsername);
+    }
   }
   function watchButton(entry){
     const button=document.createElement('button'),cover=document.createElement('span'),copy=document.createElement('span');
@@ -134,8 +160,7 @@
         if(!Array.isArray(data.entries))throw Error('Invalid diary');
         entries=data.entries;
       }
-      // Prepare the four covers behind the intro only on first setup.
-      if(!diaryUsername&&!reducedMotion.matches&&dialog.open)startIntro();
+      if(!diaryUsername)startIntro(opening);
       setUser(user);
       screen(true);
       const messages=[];
@@ -181,5 +206,5 @@
     if(saved&&valid(saved))setUser(saved);
   }catch{/* Keep manual entry available without persistent storage. */}
   if(demo)$('rememberNote').textContent='Offline preview · Enter @cinephile to try four sample films. Your username is saved in this browser.';
-  if(!demo||location.hash!=='#list')open();
+  if(!demo||location.hash!=='#list')open(true);
 })();

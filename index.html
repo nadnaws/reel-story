@@ -136,9 +136,18 @@
   <button id="opening" type="button" aria-label="Skip Premiere intro" hidden>
     <span><img src="assets/mark.svg" alt="">Premiere</span>
   </button>
+  <button id="returnIntro" type="button" aria-label="Skip welcome back intro" hidden>
+    <span id="openingBrand" aria-hidden="true">
+      <svg viewBox="0 0 40 36" focusable="false">
+        <path d="M1 31 11 5h7L8 31z"/><path d="M11 31 21 5h7L18 31z"/><path d="M21 31 31 5h7L28 31z"/>
+      </svg>
+      <span>Premiere</span>
+    </span>
+    <span class="salutation" aria-hidden="true"><span>Welcome back,</span> <b id="openingUser"></b></span>
+  </button>
   <div id="welcomeShell" class="welcomeShell">
-    <div class="wordmark"><img src="assets/mark.svg" alt="">Premiere</div>
-    <div class="welcomeContent">
+    <div class="wordmark" id="welcomeBrand"><img src="assets/mark.svg" alt="">Premiere</div>
+    <div class="welcomeContent" id="welcomeContent">
       <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome<span>.</span></h2>
       <form id="usernameForm">
         <p>Enter your Letterboxd username to choose from your last four watches.</p>

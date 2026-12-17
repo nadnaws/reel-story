@@ -307,7 +307,7 @@ dialog:not(.preview){border-radius:24px}
 }
 @media(prefers-reduced-motion:no-preference){
  nav.dragging{--stretch:1.035,1.06}
- button:enabled:active:not(#frame,#sh),.upload:active,.picker:active{transform:scale(.965);transition-duration:85ms}
+ button:enabled:active:not(#frame,#sh,#returnIntro),.upload:active,.picker:active{transform:scale(.965);transition-duration:85ms}
  #sh:enabled:active .mobileText{transform:scale(.98);transition-duration:90ms}
  #menu,dialog[open]{animation:unfold .2s var(--ease)}
  dialog[open]::backdrop{animation:appear .2s ease-out}
@@ -341,7 +341,7 @@ body:has(#welcome[open]){overflow:hidden}
  min-height:100%;width:min(100%,460px);margin:auto;display:flex;flex-direction:column;justify-content:center;
  padding:calc(32px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))
 }
-.wordmark{display:flex;align-items:center;justify-content:center;gap:8px;font-size:26px;font-weight:720;letter-spacing:-1.1px;margin-bottom:38px}
+.wordmark{align-self:center;display:flex;align-items:center;justify-content:center;gap:8px;font-size:26px;font-weight:720;letter-spacing:-1.1px;margin-bottom:38px}
 .wordmark img{width:36px}
 .welcomeContent{text-align:center}
 #welcomeTitle{font:normal 54px/1.08 Georgia,serif;letter-spacing:-2.6px;outline:none}
@@ -365,8 +365,13 @@ body:has(#welcome[open]){overflow:hidden}
 #forgetUser{color:#ffab8d}
 #diaryStatus:not(:empty){margin:16px auto 0;color:#c9c6cb;line-height:1.5}
 #diaryStatus.error{color:#ffae91}
-#welcome.picking .welcomeShell{width:min(100%,520px);min-height:0;max-height:100%;height:calc(780px + env(safe-area-inset-top) + env(safe-area-inset-bottom));padding-inline:18px}
-#welcome.picking .wordmark{font-size:19px;gap:5px;margin-bottom:20px}
+/* Keep the intro's landing position stable while the diary is loading. */
+#welcome.picking .welcomeShell{
+ width:min(100%,520px);min-height:0;max-height:100%;
+ height:calc(780px + env(safe-area-inset-top) + env(safe-area-inset-bottom));
+ justify-content:flex-start;padding-inline:18px
+}
+#welcome.picking .wordmark{flex:none;font-size:19px;gap:5px;margin-bottom:20px}
 #welcome.picking .wordmark img{width:26px}
 #welcome.picking{align-content:center}
 #welcome.picking .welcomeContent{min-height:0;display:flex;flex-direction:column}
@@ -412,13 +417,6 @@ body:has(#welcome[open]){overflow:hidden}
  #go{padding-inline:10px}
  .welcomeShell{padding-inline:18px}
 }
-@media(max-height:500px){
- #welcome.picking .wordmark{display:none}
- #welcome.picking .welcomeShell{padding-block:12px}
- #welcome.picking #welcomeTitle{font-size:28px}
- #diaryTools{margin:6px 0}
- #welcome.picking #skipWelcome{margin-top:5px}
-}
 @media(hover:hover) and (pointer:fine){
  .watch:hover,#skipWelcome:hover,#diaryTools button:hover,#recentBtn:hover{background-color:#ffffff0d}
  .continue:hover{background-color:#ff9167}
@@ -439,6 +437,68 @@ body:has(#welcome[open]){overflow:hidden}
  #opening span{animation:premiere 1.45s ease-in-out both}
  #opening img{animation:lift .52s var(--ease) both}
  .watch{animation:lift .22s var(--ease)}
+}
+
+/* The three cuts of the Premiere mark come together, then travel to the header. */
+#returnIntro{
+ position:relative;isolation:isolate;display:flex;width:100%;height:100%;overflow:hidden;
+ border-radius:0;outline-offset:-6px
+}
+#returnIntro::before,#returnIntro::after{
+ content:"";position:absolute;pointer-events:none;z-index:-1
+}
+#returnIntro::before{
+ inset:-12% -40%;transform:skewX(-21deg);
+ background:linear-gradient(90deg,transparent 29%,#ff743419 40%,transparent 40%,#ff844e18 53%,transparent 53%,#ff764017 66%,transparent 66%);
+ -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);
+ mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)
+}
+#returnIntro::after{
+ inset:0;background:radial-gradient(ellipse 55% 30% at 45% 50%,#ff723325,transparent)
+}
+#openingBrand{display:flex;align-items:center;gap:.27em;font-weight:720;letter-spacing:-.045em;font-size:clamp(30px,10vw,54px);transform-origin:.69em 50%}
+#openingBrand svg{width:1.38em;height:1.242em;overflow:visible;stroke:none;fill:#ff713e}
+#openingBrand path{--delay:0}
+#openingBrand path:nth-child(2){--delay:.045}
+#openingBrand path:nth-child(3){--delay:.09}
+.salutation{
+ position:absolute;top:calc(50% + clamp(32px,10vw,52px));width:88%;
+ display:flex;justify-content:center;align-items:baseline;gap:.26em;white-space:nowrap;
+ font:400 clamp(16px,4.6vw,21px)/1.4 ui-rounded,"SF Pro Rounded","Avenir Next",system-ui,sans-serif;
+ letter-spacing:-.025em;color:#e4d6cd
+}
+#openingUser{font-weight:600;color:#ffab83;text-overflow:ellipsis;overflow:hidden}
+@keyframes strike{
+ from{opacity:0;transform:translate(14px,-36.4px);fill:#ffdfb5}
+ 60%{opacity:1;fill:#ff9b60}
+ to{opacity:1;transform:none;fill:#ff713e}
+}
+@keyframes alignMark{
+ 0%,19%{transform:translateX(calc(50% - .69em)) scale(1.42)}
+ 44%,100%{transform:none}
+}
+@keyframes revealName{
+ 0%,22%{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-.18em)}
+ 45%,100%{opacity:1;clip-path:inset(0 -4% 0 0);transform:none}
+}
+@keyframes greet{
+ 0%,29%{opacity:0;transform:translateY(8px)}
+ 46%,85%{opacity:1;transform:none}
+ 100%{opacity:0;transform:translateY(-4px)}
+}
+@keyframes glow{0%,100%{opacity:0}42%,68%{opacity:1}}
+@keyframes lightPass{
+ 0%{opacity:0;transform:translateX(-14%) skewX(-21deg)}
+ 46%{opacity:1}
+ 100%{opacity:0;transform:translateX(14%) skewX(-21deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #returnIntro::after{animation:glow var(--intro-time) ease both}
+ #returnIntro::before{animation:lightPass var(--intro-time) ease-in-out both}
+ #openingBrand{animation:alignMark var(--intro-time) cubic-bezier(.55,0,.16,1) both}
+ #openingBrand path{animation:strike calc(var(--intro-time) * .19) calc(var(--intro-time) * var(--delay)) var(--ease) both}
+ #openingBrand span{animation:revealName var(--intro-time) var(--ease) both}
+ .salutation{animation:greet var(--intro-time) ease both}
 }
 
 /* Installation is optional and stays outside the story actions. */
@@ -466,11 +526,19 @@ footer{flex-wrap:wrap;gap:0 10px}
 @media(display-mode:standalone){.installLink{display:none!important}}
 
 @media(max-height:700px){
- #welcome.picking .wordmark{display:none}
+ #welcome.picking .welcomeShell{padding-block:calc(12px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-bottom))}
+ #welcome.picking .wordmark{font-size:17px;margin-bottom:8px}
+ #welcome.picking .wordmark img{width:23px}
+ #welcome.picking #welcomeTitle{font-size:32px}
+ #diaryTools{margin:6px 0 4px}
+ .watch{padding-block:5px}
  #welcome.picking .installLink{margin-top:0}
  #welcome.picking #skipWelcome{margin-top:6px;height:44px}
 }
-@media(max-height:460px){
+@media(max-height:500px){
+ /* Scroll from the top in landscape so the brand stays within reach. */
+ #welcome.picking{align-content:start}
  #welcome.picking .welcomeShell{max-height:none;height:auto}
+ #welcome.picking #welcomeTitle{font-size:28px}
  #welcome.picking #watchList{overflow:visible}
 }
