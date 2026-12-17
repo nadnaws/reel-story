@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="studio.css">
 <script src="templates.js" defer></script>
 <script src="studio.js" defer></script>
+<script src="diary.js" defer></script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -19,7 +20,6 @@
 <symbol id="up" viewBox="0 0 24 24"><path d="M12 17V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
 <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
-<symbol id="heartIcon" viewBox="0 0 24 24"><path d="M12 21S2 15 2 8.5C2 3 9 1 12 6c3-5 10-3 10 2.5C22 15 12 21 12 21Z"/></symbol>
 </svg>
 <header>
   <h1><img src="assets/mark.svg" alt="">Premiere</h1>
@@ -45,23 +45,25 @@
   <aside>
     <form id="source">
       <div class="heading"><label for="u">Letterboxd link</label><button type="button" id="reset" class="quiet" title="Start a blank story">New story <span>+</span></button></div>
-      <div class="sourceRow"><div class="url"><i class="dots"></i><input type="text" inputmode="url" autocomplete="off" spellcheck="false" id="u" placeholder="Paste a Letterboxd link"></div>
+      <div class="sourceRow">
+      <button type="button" id="recentBtn" aria-label="Recently watched" title="Recently watched" aria-haspopup="dialog" aria-controls="welcome"><svg viewBox="0 0 24 24"><path d="M3 4v5h5M3 9a9 9 0 1 1 .8 8M12 7v5l3 2"/></svg></button>
+      <div class="url"><i class="dots"></i><input type="text" inputmode="url" autocomplete="off" spellcheck="false" id="u" placeholder="Paste a link" aria-label="Letterboxd link"></div>
       <button class="btn" id="go">Import<svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div>
       <div id="det" role="status"></div>
     </form>
     <nav aria-label="Editor sections">
-      <button data-t="styles" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Styles</button>
-      <button data-t="artwork" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 4 4 4-5 4 5"/></svg>Artwork</button>
-      <button data-t="text" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg><span id="textLabel">Review</span></button>
-      <button data-t="details" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>Details</button>
+      <button data-t="styles" aria-controls="pane-styles" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Styles</button>
+      <button data-t="artwork" aria-controls="pane-artwork" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m4 18 5-5 4 4 4-5 4 5"/></svg>Artwork</button>
+      <button data-t="text" aria-controls="pane-text" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8V4h16v4M12 4v16m-4 0h8"/></svg><span id="textLabel">Review</span></button>
+      <button data-t="details" aria-controls="pane-details" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>Details</button>
     </nav>
     <div class="scroll">
-      <section data-pane="styles">
-        <div class="heading"><h2>Templates</h2><div class="pages"><button id="all" class="quiet">View all</button><button id="prev" class="icon flip" aria-label="Previous templates"><svg><use href="#nextIcon"/></svg></button><button id="next" class="icon" aria-label="Next templates"><svg><use href="#nextIcon"/></svg></button></div></div>
+      <section id="pane-styles" data-pane="styles">
+        <div class="heading"><h2 id="templateTitle">Templates</h2><div class="pages"><button id="all" class="quiet">View all</button><button id="prev" class="icon flip" aria-label="Previous templates"><svg><use href="#nextIcon"/></svg></button><button id="next" class="icon" aria-label="Next templates"><svg><use href="#nextIcon"/></svg></button></div></div>
         <div id="rail"></div>
         <div id="accents"><h2>Accent color</h2><div id="colors"><label class="picker" title="Custom color"><input id="custom" type="color" aria-label="Custom accent color" value="#ff8047"><b>+</b></label></div></div>
       </section>
-      <section data-pane="artwork" hidden>
+      <section id="pane-artwork" data-pane="artwork" hidden>
         <div id="artFilm">
           <div class="heading"><h2>Posters</h2><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="po" accept="image/jpeg,image/png,image/webp"></label></div>
           <div id="pp" class="strip"></div>
@@ -71,12 +73,13 @@
         </div>
         <div id="portrait" class="heading"><h2>Profile picture</h2><button id="remove">Remove</button><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="pa" accept="image/jpeg,image/png,image/webp"></label></div>
       </section>
-      <section data-pane="text" hidden>
+      <section id="pane-text" data-pane="text" hidden>
         <label><span id="titleLabel">Title</span><input id="ti" maxlength="180"></label>
         <div id="typeface"><h2>Review font</h2><div id="fonts"><button data-f="serif">Serif</button><button data-f="sans">Sans</button><button data-f="mono">Mono</button></div></div>
         <label id="items"><span id="itemsLabel">Films</span><textarea rows="8" id="it" placeholder="One film per line"></textarea></label>
+        <p class="hint" id="listTip" hidden></p>
       </section>
-      <section data-pane="details" hidden>
+      <section id="pane-details" data-pane="details" hidden>
         <div class="fields">
           <label>Story type<select id="ty"><option value="film">Film</option><option value="review">Review</option><option value="list">List</option><option value="profile">Profile</option></select></label>
           <label>Username<input id="us" maxlength="40" placeholder="Your handle"></label>
@@ -91,8 +94,8 @@
       </section>
       <div id="feedback">
         <div class="ratingBlock"><h2>Your rating</h2>
-          <div class="ratingRow"><div id="stars" title="Choose a half or whole star. Click again to clear."><div class="fill"></div><input id="rate" type="range" min="0" max="5" step="0.5" aria-label="Rating out of five"></div><output id="score" for="rate"></output>
-          <button id="lk" aria-pressed="false"><svg><use href="#heartIcon"/></svg><span>Like</span></button></div>
+          <div class="ratingRow"><div id="stars" title="Choose a half or whole star. Click again to clear."><canvas id="starControl" width="620" height="124" aria-hidden="true"></canvas><input id="rate" type="range" min="0" max="5" step="0.5" aria-label="Rating out of five"></div><output id="score" for="rate"></output>
+          <button id="lk" aria-pressed="false"><canvas id="heartControl" width="80" height="80" aria-hidden="true"></canvas><span>Like</span></button></div>
         </div>
         <div class="heading"><label for="rv">Review</label><small id="count"></small></div>
         <textarea id="rv" rows="4" placeholder="What did you think?"></textarea>
@@ -113,6 +116,29 @@
     <div class="dimensions"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/></svg>9:16 <em></em> 1080 × 1920 px</div>
   </section>
 </main>
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <div class="welcomeShell">
+    <div class="wordmark"><img src="assets/mark.svg" alt="">Premiere</div>
+    <div class="welcomeContent">
+      <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome<span>.</span></h2>
+      <form id="usernameForm">
+        <p>Enter your Letterboxd username to choose from your last four watches.</p>
+        <label for="handle">Letterboxd username</label>
+        <div class="handleField"><i class="dots"></i><span>@</span><input id="handle" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="username" aria-describedby="rememberNote diaryStatus" required></div>
+        <small id="rememberNote">Your username is saved in this browser. No password needed.</small>
+        <button class="continue" id="loadDiary"><span id="loadLabel">See recent films</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      </form>
+      <div id="diaryTools" hidden>
+        <button id="switchUser" title="Change or forget username"><span id="currentUser"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button id="refreshDiary" aria-label="Refresh recently watched"><svg viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/></svg></button>
+      </div>
+      <p id="diaryStatus" role="status"></p>
+      <div id="watchList" hidden></div>
+      <button id="skipWelcome">Continue without a username</button>
+      <button id="forgetUser" hidden>Forget username</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="modal"><button class="icon close" aria-label="Close"><svg><use href="#close"/></svg></button><div id="large"><div hidden id="saveHelp">Press and hold to save the image, then add it to your Instagram story.</div><img alt="Full story preview"></div>
 <div id="info"><h2>About Premiere</h2><p>Paste a public Letterboxd film, review, list or profile link. You can also start a new story and enter the details yourself.</p><p>Your latest draft is saved in this browser when storage is available. Uploaded images stay on this device. New story clears the draft.</p><p>Premiere is independent of Letterboxd Limited. Film imagery comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></dialog>
 <div id="toast" role="status"></div>

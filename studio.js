@@ -1,21 +1,30 @@
 'use strict';
-const films={cinema:'Cinema',diary:'Diary',card:'Poster card',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
-const profiles={top4:'Top Four',editorial:'Editorial',spotlight:'Spotlight'};
-const lists={ranked:'Ranked',paper:'Paper'};
+const films={diary:'Diary',card:'Poster card',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
+const profiles={editorial:'Editorial'};
+const lists={collection:'Collection',ranked:'Ranked',paper:'Paper'};
 const palettes={'#ff8047':'Tangerine','#ffd062':'Gold','#6ce5a3':'Mint','#67c5ff':'Sky','#b99aff':'Lilac','#ff8ab1':'Pink','#fffaf2':'Ivory'};
 const fields=['ty','ti','us','yr','dr','dt','rv','it','s1','s2','s3','lbl'];
 const mobile=matchMedia('(max-width:760px)');
 const scrollPane=document.querySelector('.scroll');
 const canvas=$('out');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const transitions=new WeakMap();
+function reveal(el,from,duration=190){
+  transitions.get(el)?.cancel();
+  if(reducedMotion.matches||!el.animate)return;
+  transitions.set(el,el.animate([from,{opacity:1,transform:'none'}],
+    {duration,easing:'cubic-bezier(.2,.75,.25,1)'}));
+}
 const recent=[],future=[],cache=new Map();
+let diaryUsername='';
 const sampleUrl='https://letterboxd.com/film/past-lives/';
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 function blank(){
   return {url:'',ty:'review',ti:'',us:'',yr:'',dr:'',dt:today(),rv:'',it:'',s1:'',s2:'',s3:'',lbl:'',
-    liked:false,rating:0,font:'serif',style:'cinema',color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],favorites:[]};
+    liked:false,rating:0,font:'serif',style:'diary',color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],favorites:[]};
 }
 function sample(){
-  return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,
+  return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,liked:true,
     poster:'assets/poster.jpg',bg:'assets/still.jpg',posters:['assets/poster.jpg'],backs:['assets/still.jpg']};
 }
 let state=sample(),accent=null,clipped=false,pane='styles',page=0,all=false,railKey='',generation=0;
@@ -55,7 +64,7 @@ function restore(stack,other){
 $('undo').onclick=()=>restore(recent,future);
 $('redo').onclick=()=>restore(future,recent);
 function newStory(){
-  cancelImport();remember();state=blank();ensureStyle();selectPane('text');sync();persist();
+  cancelImport();remember();state=blank();state.us=diaryUsername;ensureStyle();selectPane('text');sync();persist();
   toast('New story started. Undo to restore your draft.');
 }
 $('mobileNew').onclick=$('reset').onclick=newStory;
@@ -115,10 +124,13 @@ let media={},loading=false;
 async function loadMedia(){
   const version=++generation;
   media={};loading=true;setActions();schedule();
-  const [poster,bg,avatar,...favs]=await Promise.all([state.poster,state.bg,state.avatar,...state.favorites].map(load));
+  const [poster,bg,avatar,...favs]=await Promise.all([
+    isFilm()?state.poster:'',isFilm()?state.bg:'',state.ty==='list'?'':state.avatar,
+    ...(isFilm()?[]:state.favorites)
+  ].map(load));
   if(version!==generation)return;
   media={poster,bg,avatar,favs};loading=false;setActions();schedule();
-  if((state.poster&&!poster)||(state.bg&&!bg))toast('Some artwork could not load. Choose another image under Artwork.');
+  if(isFilm()&&((state.poster&&!poster)||(state.bg&&!bg)))toast('Some artwork could not load. Choose another image under Artwork.');
 }
 function setActions(){
   for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=loading||!!request;
@@ -135,16 +147,19 @@ function data(){
 // Split on rendered line boundaries so each page stays inside the review area.
 let slide=0,slides=[],paginationKey='';
 function paginate(){
-  const key=JSON.stringify([state.style,state.font,state.rv]);
+  const key=JSON.stringify([state.style,state.font,state.rv,state.ti,!!(state.rating||state.liked)]);
   if(key===paginationKey)return;
   slide=0;slides=[];paginationKey=key;
-  if(state.style!=='cinema'||!state.rv.trim())return;
+  if(state.style!=='diary'||!state.rv.trim())return;
   setRV(state.font);
-  const c=canvas.getContext('2d'),s=RV.sz([46])[0],lh=s*1.21;
-  c.save();c.font=RV.st('italic 400')+' '+s+'px '+RV.fam;
-  const rows=lines(c,state.rv.trim(),896);
+  const c=canvas.getContext('2d');
+  c.save();
+  const {start,bottom,width,spacing,sizes}=diaryReviewBox(c,data());
+  const s=sizes.at(-1),lh=s*spacing;
+  c.font=RV.st('400')+' '+s+'px '+RV.fam;
+  const rows=lines(c,state.rv.trim(),width);
   c.restore();
-  const n=Math.floor(280/lh)+1;
+  const n=Math.floor((bottom-start)/lh)+1;
   if(rows.length<=n)return;
   const pages=Math.ceil(rows.length/n);
   for(let i=0;i<pages;i++){
@@ -161,13 +176,14 @@ $('nextSlide').onclick=()=>showSlide(slide+1);
 function draw(target,style){
   const c=target.getContext('2d');
   c.save();c.scale(target.width/W,target.height/H);c.clearRect(0,0,W,H);
-  accent=state.color;GR=accent;setRV(state.font);
+  accent=state.color;setRV(state.font);
   const d=data();
   if(target!==canvas&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
-  if(style==='cinema'&&slides.length)d.split=slides[slide];
+  if(style==='diary'&&slides.length)d.split=slides[slide];
   try{X[style](c,d)}finally{c.restore()}
 }
-const reviewStyles=['cinema','diary','ticket','quote','vertical','sticker','score','duotone'];
+const reviewStyles=['diary','ticket','quote','vertical','sticker','score','duotone'];
+let lastStyle,lastSlide;
 function render(){
   paginate();
   $('slides').hidden=!slides.length;
@@ -179,8 +195,13 @@ function render(){
   $('sh').setAttribute('aria-label',label);
   document.querySelector('#sh .mobileText').lastChild.nodeValue=label;
   clipped=false;draw(canvas,state.style);prepare();
-  $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Cinema to split it into stories.':
-    state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Cinema or Diary to show it.':'';
+  // Animate the displayed canvas only. The exported pixels are always final.
+  if(lastStyle&&(lastStyle!==state.style||lastSlide!==slide)){
+    reveal(canvas,{opacity:.76,transform:'scale(1.012)'},230);
+  }
+  lastStyle=state.style;lastSlide=slide;
+  $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Diary to split it into stories.':
+    state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Diary to show it.':'';
   canvas.setAttribute('aria-label',data().title+' — '+templates()[state.style]+' story preview');
 }
 function schedule(){
@@ -215,19 +236,84 @@ for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
   const pages=Math.ceil(Object.keys(templates()).length/4);
   page=(page+delta+pages)%pages;updateRail();
 };
-function selectPane(next){
-  pane=next;
-  for(const tab of document.querySelectorAll('nav button')){
-    pressed(tab,tab.dataset.t===pane);
+const dock=document.querySelector('nav');
+const tabs=Array.from(document.querySelectorAll('nav button'));
+const panels=document.querySelectorAll('[data-pane]');
+function visibleTabs(){return tabs.filter(tab=>!tab.hidden)}
+function syncDock(){
+  for(const tab of tabs){
+    const selected=tab.dataset.t===pane;
     tab.hidden=state.ty==='list'&&tab.dataset.t==='artwork';
+    pressed(tab,selected);
   }
-  for(const el of document.querySelectorAll('[data-pane]'))el.hidden=el.dataset.pane!==next;
+  const visible=visibleTabs();
+  dock.style.setProperty('--tabs',visible.length);
+  dock.style.setProperty('--slot',visible.findIndex(tab=>tab.dataset.t===pane));
+}
+function selectPane(next){
+  const changed=next!==pane;
+  pane=next;
+  for(const el of panels)el.hidden=el.dataset.pane!==next;
   scrollPane.scrollTop=0;
   if(pane==='artwork')artwork();
   if(pane==='styles')drawThumbs();
   refresh();
+  if(changed){
+    const from={opacity:.6,transform:'translateY(5px)'};
+    for(const el of panels)if(!el.hidden)reveal(el,from);
+    if(!$('feedback').hidden)reveal($('feedback'),from);
+  }
 }
-for(const tab of document.querySelectorAll('nav button'))tab.onclick=()=>selectPane(tab.dataset.t);
+for(const tab of tabs)tab.onclick=()=>selectPane(tab.dataset.t);
+dock.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const visible=visibleTabs(),i=visible.indexOf(e.target),n=visible.length;
+  const index={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+  if(i<0||!Number.isInteger(index))return;
+  e.preventDefault();
+  visible[index].focus({preventScroll:true});
+  visible[index].click();
+};
+
+// Let vertical scrolling and ordinary button taps pass through. Capture a
+// horizontal drag on the dock so releasing it doesn't click the starting tab.
+let drag=null;
+dock.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||!tabs.some(t=>t.contains(e.target)))return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,active:false};
+};
+dock.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  if(!e.buttons){stopDrag(e);return}
+  if(!drag.active){
+    const dx=Math.abs(e.clientX-drag.x),dy=Math.abs(e.clientY-drag.y);
+    if(dy>dx&&dy>6){drag=null;return}
+    if(dx<6)return;
+    dock.setPointerCapture(e.pointerId);
+    dock.classList.add('dragging');
+    drag.active=true;
+    const first=visibleTabs()[0].getBoundingClientRect();
+    drag.left=first.left;drag.width=first.width;
+  }
+  drag.slot=Math.max(0,Math.min(visibleTabs().length-1,(e.clientX-drag.left)/drag.width-.5));
+  dock.style.setProperty('--drag-slot',drag.slot);
+};
+function stopDrag(e){
+  if(!drag||drag.id!==e.pointerId)return;
+  const {active,slot}=drag;
+  drag=null;
+  if(!active)return;
+  dock.classList.remove('dragging');
+  dock.style.removeProperty('--drag-slot');
+  if(e.type==='pointerup'){
+    const target=visibleTabs()[Math.round(slot)];
+    target?.focus({preventScroll:true});
+    target?.click();
+  }
+}
+dock.onpointerup=dock.onpointercancel=stopDrag;
+// Touch browsers first release implicit capture on the button itself.
+dock.onlostpointercapture=e=>{if(e.target===dock)stopDrag(e)};
 for(const [color,name] of Object.entries(palettes)){
   const b=document.createElement('button');b.style.setProperty('--swatch',color);b.dataset.color=color;b.title=name;
   b.setAttribute('aria-label',name);b.onclick=()=>change({color});
@@ -236,6 +322,19 @@ for(const [color,name] of Object.entries(palettes)){
 $('custom').oninput=e=>change({color:e.target.value},'color');
 for(const b of $('fonts').children)b.onclick=()=>change({font:b.dataset.f});
 $('lk').onclick=()=>change({liked:!state.liked});
+function drawRatingControl(value){
+  const ctx=$('starControl').getContext('2d');
+  ctx.clearRect(0,0,620,124);
+  for(let i=0;i<5;i++){
+    const x=62+i*124;
+    if(value-i<1)star(ctx,x,64,54,false,false);
+    if(i<value)star(ctx,x,64,54,value-i<1);
+  }
+}
+function drawLikeControl(liked){
+  const ctx=$('heartControl').getContext('2d');
+  ctx.clearRect(0,0,80,80);heart(ctx,40,42,76,liked);
+}
 $('rate').oninput=e=>change({rating:+e.target.value},'rating');
 $('rate').onpointerdown=e=>{
   if(e.button!==0)return;
@@ -244,7 +343,8 @@ $('rate').onpointerdown=e=>{
   const value=ev=>Math.max(0,Math.min(5,Math.ceil((ev.clientX-box.left)*10/box.width)/2));
   const start=value(e),old=state.rating;
   el.focus({preventScroll:true});el.setPointerCapture(e.pointerId);
-  el.onpointermove=ev=>{$('stars').firstElementChild.style.width=value(ev)*20+'%'};
+  drawRatingControl(start);
+  el.onpointermove=ev=>drawRatingControl(value(ev));
   el.onpointerup=ev=>{
     const v=value(ev);change({rating:v===start&&v===old?0:v});end();
   };
@@ -255,18 +355,22 @@ function refresh(){
   const film=isFilm(),profile=state.ty==='profile';
   $('undo').disabled=!recent.length;$('redo').disabled=!future.length;
   $('artFilm').hidden=!film;$('typeface').hidden=!film;$('items').hidden=film;
-  $('titleLabel').textContent=profile?'Display name':'Title';
+  $('titleLabel').textContent=profile?'Display name':film?'Title':'List title';
+  $('templateTitle').textContent=profile?'Profile template':'Templates';
   $('itemsLabel').textContent=profile?'Favorite films (up to 4, one per line)':'Films (up to 10, one per line)';
   for(const k of ['yr','dr','dt'])$(k).parentNode.hidden=!film;
   for(const k of ['s1','s2','s3','lbl'])$(k).parentNode.hidden=!profile;
   $('feedback').hidden=!film||pane==='artwork';
   scrollPane.classList.toggle('writing',pane==='text'&&film);
-  $('textLabel').textContent=film?'Review':'Text';
+  $('textLabel').textContent=film?'Review':profile?'Text':'Films';
+  $('listTip').hidden=state.ty!=='list';
+  $('listTip').textContent=state.it.trim().split(/\n/).filter(t=>t.trim()).length>10
+    ?'This story shows the first 10 films.'
+    :'One film per line. Add a year in parentheses, as in Past Lives (2023).';
   $('linkCopy').hidden=!state.url;
-  $('accents').hidden=profile||state.style==='vertical';
+  $('accents').hidden=!['ranked','paper','score'].includes(state.style);
   $('rate').value=state.rating;$('score').textContent=state.rating?state.rating.toFixed(1):'—';
-  $('stars').firstElementChild.style.width=state.rating*20+'%';
-  $('stars').firstElementChild.style.background=state.color;
+  drawRatingControl(state.rating);drawLikeControl(state.liked);
   $('count').textContent=state.rv.length+' characters';
   pressed($('lk'),state.liked);$('lk').lastElementChild.textContent=state.liked?'Liked':'Like';
   for(const b of $('fonts').children)pressed(b,b.dataset.f===state.font);
@@ -274,41 +378,56 @@ function refresh(){
   $('custom').value=state.color;
   const picker=$('custom').parentNode;
   pressed(picker,!palettes[state.color]);picker.lastElementChild.style.background=palettes[state.color]?'':state.color;
-  for(const b of document.querySelectorAll('nav button'))b.hidden=state.ty==='list'&&b.dataset.t==='artwork';
   if(state.ty==='list'&&pane==='artwork')return selectPane('styles');
-  updateRail();schedule();
+  syncDock();updateRail();schedule();
 }
 function sync(){
   paginationKey='';
   for(const key of fields)$(key).value=state[key];
   $('u').value=state.url;
-  clearTimeout(favTimer);loadMedia();refresh();
+  clearTimeout(favTimer);artworkRequest?.abort();loadMedia();refresh();
+  if(!isFilm()&&coverTitles()&&!state.favorites.length)findFavorites();
   if(pane==='artwork')artwork();
 }
 for(const key of fields)$(key).addEventListener(key==='ty'?'change':'input',()=>{
   if(key==='ty'){
     change({ty:$('ty').value,favorites:[]});loadMedia();
-    if(state.ty==='profile')findFavorites();
-  }else if(key==='it'&&state.ty==='profile'){
-    change({it:$('it').value,favorites:[]},key);media.favs=[];findFavorites();
+    if(!isFilm())findFavorites();
+  }else if(key==='it'&&!isFilm()){
+    const before=coverTitles(),after=coverTitles($('it').value);
+    if(before===after)return change({it:$('it').value},key);
+    const previous=data().items.slice(0,4);
+    const keep=after?after.split('|').map(name=>state.favorites[previous.indexOf(name)]||''):[];
+    change({it:$('it').value,favorites:keep},key);
+    loadMedia();findFavorites();
   }else change({[key]:$(key).value},key);
 });
+function coverTitles(text=state.it){
+  return text.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,4).join('|');
+}
+let artworkRequest;
 function findFavorites(){
-  clearTimeout(favTimer);
-  const titles=data().items.join('|');
-  if(!titles)return;
+  clearTimeout(favTimer);artworkRequest?.abort();
+  const titles=coverTitles(),type=state.ty;
+  if(!titles||isFilm()||state.favorites.filter(Boolean).length===titles.split('|').length)return;
+  const controller=new AbortController();artworkRequest=controller;
   favTimer=setTimeout(async()=>{
+    const timeout=setTimeout(()=>controller.abort(),9000);
     try{
-      const r=await fetch('/api/story?titles='+encodeURIComponent(titles)),j=await r.json();
-      if(state.ty!=='profile'||data().items.join('|')!==titles||!Array.isArray(j.posters))return;
-      state.favorites=j.posters;loadMedia();persist();
-    }catch{toast('Favorite artwork unavailable. Film initials will be used.')}
-  },700);
+      const r=await fetch('/api/story?titles='+encodeURIComponent(titles),{signal:controller.signal});
+      const j=await r.json();
+      if(controller.signal.aborted||state.ty!==type||coverTitles()!==titles||!Array.isArray(j.posters))return;
+      state.favorites=j.posters.map((url,i)=>url||state.favorites[i]||'');
+      loadMedia();persist();
+    }catch{
+      if(!controller.signal.aborted)toast(type==='list'?'Posters unavailable. Your list will use text only.':'Favorite artwork unavailable. Film initials will be used.');
+    }finally{clearTimeout(timeout)}
+  },650);
 }
 
 function artwork(){
   $('remove').hidden=!state.avatar;
-  $('artTip').textContent=state.style==='cinema'?'Cinema uses the poster. To feature a backdrop, try Quote or Backdrop.':'Import a film or review to see more artwork. Uploads stay on your device.';
+  $('artTip').textContent=state.style==='diary'?'Diary uses the poster. To feature a backdrop, try Quote or Backdrop.':'Import a film or review to see more artwork. Uploads stay on your device.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
     const strip=$(id);strip.replaceChildren();
     if(!items.length)strip.textContent='No artwork yet';
@@ -357,6 +476,17 @@ function normalize(text){
   if(!/^((www\.)?letterboxd\.com|boxd\.it)$/i.test(u.hostname)||u.port||u.pathname==='/')return '';
   return 'https://'+u.hostname.replace(/^www\./,'')+u.pathname;
 }
+function applyImport(j,url){
+  const d={...blank(),url,ty:j.type,ti:j.title||'',us:j.user||(j.type==='film'?diaryUsername:''),yr:j.year||'',dr:j.director||'',dt:j.date||today(),
+    liked:!!j.liked,rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
+    s1:j.stats?.films||'',s2:j.stats?.thisyear||'',s3:j.stats?.lists||'',lbl:j.label||'',avatar:j.avatar||'',
+    posters:j.posters||[],backs:j.backdrops||[],favorites:j.posters4||[],style:state.style,color:state.color,font:state.font};
+  if(d.ty==='list')d.style='collection';
+  if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style='diary';
+  d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
+  if(d.poster&&!d.posters.includes(d.poster))d.posters=[d.poster,...d.posters];
+  remember();state=d;all=false;ensureStyle();sync();selectPane('styles');persist();
+}
 async function importLink(){
   const url=normalize($('u').value.trim());
   cancelImport();
@@ -371,15 +501,11 @@ async function importLink(){
     if(id!==importId)return;
     if(!res.ok||!['film','review','profile','list'].includes(j.type))throw new Error('import');
     if(lastTime!==version)return notice('Your edits were kept. Import again to replace them.',true);
-    const d={...blank(),url,ty:j.type,ti:j.title||'',us:j.user||'',yr:j.year||'',dr:j.director||'',dt:j.date||today(),
-      liked:!!j.liked,rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
-      s1:j.stats?.films||'',s2:j.stats?.thisyear||'',s3:j.stats?.lists||'',lbl:j.label||'',avatar:j.avatar||'',
-      posters:j.posters||[],backs:j.backdrops||[],favorites:j.posters4||[],style:state.style,color:state.color,font:state.font};
-    if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style='cinema';
-    d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
-    if(d.poster&&!d.posters.includes(d.poster))d.posters=[d.poster,...d.posters];
-    remember();state=d;all=false;ensureStyle();sync();selectPane('styles');persist();
-    if(j.blocked&&j.source!=='feed')notice('Only part of this page was available. Check the text and details.',true);
+    applyImport(j,url);
+    if(j.type==='list'&&!state.it){
+      selectPane('text');notice('No films were available to import. Add your titles under Films.',true);
+    }else if(j.blocked&&j.source!=='feed')notice('Only part of this page was available. Check the text and details.',true);
+    else if(j.type==='list')notice(j.hasMore?'Imported the first 10 films. Edit the selection under Films.':'List imported. Edit titles and order under Films.');
     else if(j.type==='film')notice('Film imported. Add your rating and review, or paste your review link.');
     else notice(j.source==='feed'?'Imported from the public diary feed.':'Imported '+j.type+'.');
     $('u').blur();
@@ -403,6 +529,7 @@ function setMenu(open){
 $('export').onclick=()=>setMenu($('menu').hidden);
 document.addEventListener('click',e=>{if(!e.target.closest('.export'))setMenu(false)});
 document.addEventListener('keydown',e=>{
+  if($('welcome').open)return;
   if(e.key==='Escape')setMenu(false);
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea,select')){
     e.preventDefault();$(e.shiftKey?'redo':'undo').click();
