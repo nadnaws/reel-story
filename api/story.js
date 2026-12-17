@@ -117,7 +117,7 @@ async function feed(user) {
   const xml = await r.text();
   if (!/<(?:rss|item)\b/i.test(xml)) throw new Error('Invalid feed');
   const field = (x, name) => cdata(tag(x, name)).trim();
-  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
     const x = m[1], d = cdata(tag(x, 'description'));
     const text = strip(d.replace(/<p>\s*<img[^>]*>\s*<\/p>/i, ''));
     return {
@@ -127,14 +127,18 @@ async function feed(user) {
       img: (d.match(/<img[^>]+src="([^"]+)"/) || [])[1] || '', review: /^Watched on [^\n]+$/i.test(text) ? '' : text
     };
   }).filter(e => e.title);
+  // Only the channel image belongs to the member. Item images are film posters.
+  const channel = xml.split(/<item\b/i,1)[0];
+  const avatar = avatarFrom(cdata(tag(tag(channel,'image'),'url')));
+  return {items,avatar};
 }
 async function recentWatches(user, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (typeof user !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(user)) {
     return res.status(400).json({error:'Enter a Letterboxd username.'});
   }
-  let items;
-  try { items = await feed(user); }
+  let items,avatar;
+  try { ({items,avatar} = await feed(user)); }
   catch (err) {
     if (err.status === 404) return res.status(404).json({error:'Username not found. Check the spelling and try again.'});
     return res.status(502).json({error:'Could not load this public diary. Try again or paste a review link in the editor.'});
@@ -147,7 +151,7 @@ async function recentWatches(user, res) {
     seen.add(link.url);
     entries.push({
       url:link.url, title:item.title, year:item.year, date:item.date, review:item.review,
-      rating:item.rating, liked:item.liked, poster:item.img
+      rating:item.rating, liked:item.liked, poster:item.img, ...(avatar ? {avatar} : {})
     });
   }
   entries.sort((a,b)=>b.date.localeCompare(a.date));
@@ -185,20 +189,44 @@ function statsOf(h) {
   for (const m of h.matchAll(/<span class="value">\s*([\d,]+)\s*<\/span>\s*<span class="definition">\s*([^<]+?)\s*<\/span>/g)) o[m[2].toLowerCase().replace(/\s+/g, '')] = m[1];
   return o;
 }
-function avatarFrom(h) {
-  const m = h.match(/https?:\/\/[a-z0-9.-]*ltrbxd\.com\/resized\/avatar\/[^"'\s)<>]+/i);
-  return m ? dec(m[0]) : '';
+function avatarFrom(value) {
+  // Letterboxd embeds both protocol-relative URLs and JSON-escaped paths.
+  const text = value.replace(/\\\//g,'/').replace(/\\u0026/gi,'&');
+  const match = text.match(/\/\/([a-z0-9-]+\.ltrbxd\.com\/(?:resized\/)?avatar\/[^"'\s)<>,\\]+)/i);
+  return match ? 'https://' + dec(match[1]) : '';
+}
+function profileAvatar(html) {
+  // Prefer the profile owner's metadata to smaller activity and follower icons.
+  for (const name of ['og:image','twitter:image','twitter:image:src']) {
+    const picture = avatarFrom(meta(html,name));
+    if (picture) return picture;
+  }
+  const header = html.match(/class=["'][^"']*\bprofile-avatar\b[^"']*["'][^>]*>[\s\S]{0,2400}?<img\b[^>]*>/i);
+  if (header) {
+    const avatar = avatarFrom(header[0]);
+    if (avatar) return avatar;
+  }
+  return avatarFrom(html.split(/<section[^>]*\b(?:recent-activity|following|friends)\b/i,1)[0]);
 }
 async function avatarOf(user) {
   try {
-    const h = await page('https://letterboxd.com/' + encodeURIComponent(user) + '/');
-    const u = avatarFrom(h) || meta(h, 'og:image');
-    return /avatar/i.test(u) ? u : '';
-  } catch (e) { return ''; }
+    return profileAvatar(await page('https://letterboxd.com/' + encodeURIComponent(user) + '/'));
+  } catch { return ''; }
 }
 
 module.exports = async (req, res) => {
   try {
+    if (req.query.avatar !== undefined) {
+      const user = req.query.avatar;
+      if (typeof user !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(user)) return res.status(400).json({error:'Invalid username'});
+      // A previously saved CDN link may have expired. Try the feed first on retry.
+      const channelPhoto = () => feed(user).then(d=>d.avatar).catch(()=>'');
+      const avatar = req.query.retry === '1'
+        ? await channelPhoto() || await avatarOf(user)
+        : await avatarOf(user) || await channelPhoto();
+      res.setHeader('Cache-Control',avatar?'s-maxage=300':'no-store');
+      return res.status(200).json({avatar});
+    }
     if (req.query.recent !== undefined) return await recentWatches(req.query.recent, res);
     if (req.query.titles) {
       const t = String(req.query.titles).split('|').slice(0, 4);
@@ -225,14 +253,16 @@ module.exports = async (req, res) => {
         out.liked = /\bicon-liked\b/.test(h); }
       if (p.type === 'review' && (blocked || !out.date || (!out.rating && !out.review))) {
         try {
-          const it = (await feed(p.user)).find(e => parse(e.link)?.url === p.url);
+          const diary = await feed(p.user);
+          out.avatar = diary.avatar;
+          const it = diary.items.find(e => parse(e.link)?.url === p.url);
           if (it) {
             out.title = it.title; out.year = it.year || out.year; out.rating = it.rating || out.rating; out.liked = it.liked || out.liked;
             out.review = it.review || out.review; out.date = it.date || out.date; out.tmdbId = it.tmdb; out.feedImg = it.img; out.source = 'feed';
           }
         } catch (e) {}
       }
-      const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'})), p.user ? (avatarFrom(h) ? Promise.resolve(avatarFrom(h)) : avatarOf(p.user)) : Promise.resolve('')]);
+      const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'})), p.user ? (out.avatar || avatarFrom(h) || avatarOf(p.user)) : '']);
       out.year = out.year || t.year || '';
       out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
       out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
@@ -245,14 +275,18 @@ module.exports = async (req, res) => {
     } else {
       const nm = (ot.match(/^(.*?)[’']s\s+profile/i) || [])[1];
       out.title = nm || '@' + p.user; out.items = names(h, 4);
-      const a0 = avatarFrom(h) || meta(h, 'og:image'); out.avatar = /avatar/i.test(a0) ? a0 : '';
-      out.stats = statsOf(h); out.posters4 = await Promise.all(out.items.map(posterFor));
-      if (!out.items.length) {
-        try {
-          const seen = new Set(), pick = [];
-          for (const e of await feed(p.user)) if (!seen.has(e.title) && pick.length < 4) { seen.add(e.title); pick.push(e); }
-          if (pick.length) { out.items = pick.map(e => e.title); out.posters4 = pick.map(e => e.img); out.label = 'Recently watched'; out.source = 'feed'; }
-        } catch (e) {}
+      out.avatar = profileAvatar(h);
+      out.stats = statsOf(h);
+      const [posters,diary] = await Promise.all([
+        Promise.all(out.items.map(posterFor)),
+        !out.avatar || !out.items.length ? feed(p.user).catch(()=>null) : null
+      ]);
+      out.posters4 = posters;
+      if (!out.avatar && diary) out.avatar = diary.avatar;
+      if (!out.items.length && diary) {
+        const seen = new Set(), pick = [];
+        for (const e of diary.items) if (!seen.has(e.title) && pick.length < 4) { seen.add(e.title); pick.push(e); }
+        if (pick.length) { out.items = pick.map(e => e.title); out.posters4 = pick.map(e => e.img); out.label = 'Recently watched'; out.source = 'feed'; }
       }
     }
     if (blocked) out.blocked = blocked;

@@ -1,9 +1,17 @@
 // GET /api/img?u=<image url>  -> same-origin proxy so the canvas can export PNGs
 module.exports = async (req, res) => {
   try {
-    const u = new URL(String(req.query.u || ''));
-    if (u.protocol !== 'https:' || u.port || u.username || u.password || !/^(image\.tmdb\.org|[a-z0-9]+\.ltrbxd\.com)$/.test(u.hostname)) return res.status(400).end();
-    const r = await fetch(u, { signal: AbortSignal.timeout(10000), redirect: 'error', headers: { 'user-agent': 'Mozilla/5.0 (compatible; ReelStory/1.0)', referer: 'https://letterboxd.com/' } });
+    let u = new URL(String(req.query.u || '')), r;
+    const signal = AbortSignal.timeout(10000);
+    // Some avatar URLs redirect to another CDN size. Validate every hop.
+    for (let hop=0; hop<3; hop++) {
+      if (u.protocol !== 'https:' || u.port || u.username || u.password || !/^(image\.tmdb\.org|[a-z0-9-]+\.ltrbxd\.com)$/.test(u.hostname)) return res.status(400).end();
+      r = await fetch(u, {signal, redirect:'manual', headers:{'user-agent':'Mozilla/5.0 (compatible; ReelStory/1.0)', referer:'https://letterboxd.com/'}});
+      if (![301,302,303,307,308].includes(r.status)) break;
+      const target = r.headers.get('location');
+      if (!target) return res.status(502).end();
+      u = new URL(target,u);
+    }
     if (!r.ok) return res.status(502).end();
     const type = r.headers.get('content-type') || '';
     if (!/^image\/(jpeg|png|webp|avif|gif)(?:;|$)/i.test(type)) return res.status(415).end();
