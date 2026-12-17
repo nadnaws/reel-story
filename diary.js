@@ -5,7 +5,7 @@
   const key=demo?'premiere.preview.username':'premiere.letterboxd.username';
   const valid=user=>/^[a-z0-9_]{1,40}$/i.test(user);
   const shell=$('welcomeShell'),opening=$('opening'),returnIntro=$('returnIntro');
-  let pending,introTimer,activeIntro;
+  let pending,introTimer,activeIntro,exitAnimation;
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
@@ -45,7 +45,29 @@
   dialog.oncancel=event=>{
     if(activeIntro){event.preventDefault();finishIntro()}
   };
-  reducedMotion.addEventListener?.('change',event=>{if(event.matches)finishIntro()});
+  reducedMotion.addEventListener?.('change',event=>{
+    if(event.matches){finishIntro();finishExit()}
+  });
+  function finishExit(){
+    if(!exitAnimation)return;
+    exitAnimation.onfinish=null;
+    exitAnimation.cancel();
+    exitAnimation=null;
+    dialog.classList.remove('leaving');
+    dialog.inert=false;
+    list.replaceChildren();
+  }
+  function enterEditor(){
+    // Close synchronously so Other movie can focus the URL field on iOS.
+    dialog.close();
+    if(reducedMotion.matches||!dialog.animate)return;
+    dialog.inert=true;
+    dialog.classList.add('leaving');
+    exitAnimation=dialog.animate([{opacity:1},{opacity:0}],
+      {duration:230,easing:'ease-in-out',fill:'forwards'});
+    exitAnimation.onfinish=finishExit;
+    reveal(document.querySelector('main'),{opacity:.6,transform:'translateY(9px)'},340);
+  }
   function setUser(user){
     diaryUsername=user;
     const label=user?'Recently watched by @'+user:'Recently watched';
@@ -83,6 +105,7 @@
     if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
   function open(launch=false){
+    finishExit();
     setMenu(false);
     screen(!!diaryUsername);
     dialog.showModal();
@@ -117,8 +140,9 @@
     const arrow=document.createElement('span');arrow.textContent='›';arrow.className='watchArrow';arrow.setAttribute('aria-hidden','true');
     button.append(cover,copy,arrow);
     button.onclick=()=>{
-      dialog.close();cancelImport();
+      cancelImport();
       applyImport({...entry,type:'review',user:diaryUsername},entry.url);
+      enterEditor();
       if(!demo)enrichWatch(entry.url);
     };
     return button;
@@ -194,12 +218,16 @@
     cancel();
     if(!$('usernameForm').hidden&&diaryUsername){screen(true);lookup(diaryUsername);return}
     const paste=$('usernameForm').hidden;
-    dialog.close();
+    enterEditor();
     if(paste){
       cancelImport();$('u').value='';$('u').focus();
     }
   };
-  dialog.onclose=()=>{if(dialog.open)return;cancel();finishIntro();list.replaceChildren()};
+  dialog.onclose=()=>{
+    if(dialog.open)return;
+    cancel();finishIntro();
+    if(!exitAnimation)list.replaceChildren();
+  };
   $('recentBtn').onclick=()=>open();
   try{
     const saved=localStorage.getItem(key);

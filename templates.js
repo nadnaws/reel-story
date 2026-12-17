@@ -225,9 +225,52 @@ X.editorial=function(c,D){
 };
 var IT='"Inter Tight",Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif';
 function mon(d){var M=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],p=/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split('-'):null;return p?p[2]+' '+M[+p[1]-1]+' '+p[0]:''}
-function blurImg(c,im){var t=document.createElement('canvas');t.width=27;t.height=48;cover(t.getContext('2d'),im,0,0,27,48);c.imageSmoothingEnabled=true;c.drawImage(t,0,0,W,H)}
+// Blur only the artwork. Reuse it for the strip, edits and full-size exports.
+const ticketBackgrounds=new WeakMap();
+function ticketBackground(im){
+  const cached=ticketBackgrounds.get(im);
+  if(cached)return cached;
+  const layer=document.createElement('canvas'),w=layer.width=W/4,h=layer.height=H/4;
+  const pen=layer.getContext('2d');
+  pen.fillStyle='#14161b';pen.fillRect(0,0,w,h);
+  pen.imageSmoothingQuality='high';
+  cover(pen,im,0,0,w,h);
+  const pixels=pen.getImageData(0,0,w,h),rgba=pixels.data;
+  const a=new Float32Array(w*h),b=new Float32Array(w*h);
+  // Three sliding box blurs approximate a Gaussian without relying on canvas
+  // filter support. Extend the outer pixels so the edges never fade to black.
+  const radius=10,span=2*radius+1;
+  function pass(src,dst,length,rows,step,stride){
+    for(let row=0;row<rows;row++){
+      const start=row*stride,end=start+(length-1)*step;
+      let sum=src[start]*(radius+1);
+      for(let i=1;i<=radius;i++)sum+=src[start+i*step];
+      for(let i=start;i<=end;i+=step){
+        dst[i]=sum/span;
+        const next=i+(radius+1)*step,prev=i-radius*step;
+        sum+=src[next>end?end:next]-src[prev<start?start:prev];
+      }
+    }
+  }
+  for(let channel=0;channel<3;channel++){
+    for(let i=0;i<a.length;i++)a[i]=rgba[4*i+channel];
+    for(let round=0;round<3;round++){
+      pass(a,b,w,h,1,w);
+      pass(b,a,h,w,w,1);
+    }
+    for(let i=0;i<a.length;i++)rgba[4*i+channel]=a[i];
+  }
+  pen.putImageData(pixels,0,0);
+  ticketBackgrounds.set(im,layer);
+  return layer;
+}
 var MO="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-X.ticket=function(c,D){var im=D.bg||D.poster;if(im)blurImg(c,im);else{c.fillStyle='#14161b';c.fillRect(0,0,W,H)}
+X.ticket=function(c,D){
+ const im=D.bg||D.poster;
+ if(im){
+   c.save();c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+   c.drawImage(ticketBackground(im),0,0,W,H);c.restore();
+ }else{c.fillStyle='#14161b';c.fillRect(0,0,W,H)}
  c.fillStyle='rgba(0,0,0,.58)';c.fillRect(0,0,W,H);fade(c,1000,1900,'0,0,0',0,.5);
  var x=120,y=340,w=840,h=1240,py=1060,ink='#1d1b19',mu='#7d7364',t=document.createElement('canvas');t.width=W;t.height=H;var tc=t.getContext('2d');tc.fillStyle='#f1e9d8';rr(tc,x,y,w,h,26);tc.fill();tc.globalCompositeOperation='destination-out';tc.beginPath();tc.arc(x,py,36,0,7);tc.arc(x+w,py,36,0,7);tc.fill();
  c.save();c.shadowColor='rgba(0,0,0,.6)';c.shadowBlur=70;c.shadowOffsetY=30;c.drawImage(t,0,0);c.restore();

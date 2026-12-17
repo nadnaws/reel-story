@@ -307,7 +307,7 @@ dialog:not(.preview){border-radius:24px}
 }
 @media(prefers-reduced-motion:no-preference){
  nav.dragging{--stretch:1.035,1.06}
- button:enabled:active:not(#frame,#sh,#returnIntro),.upload:active,.picker:active{transform:scale(.965);transition-duration:85ms}
+ button:enabled:active:not(#frame,#sh,#opening,#returnIntro),.upload:active,.picker:active{transform:scale(.965);transition-duration:85ms}
  #sh:enabled:active .mobileText{transform:scale(.98);transition-duration:90ms}
  #menu,dialog[open]{animation:unfold .2s var(--ease)}
  dialog[open]::backdrop{animation:appear .2s ease-out}
@@ -330,13 +330,18 @@ dialog:not(.preview){border-radius:24px}
 #recentBtn svg,#diaryTools svg{width:20px;height:20px}
 body:has(#welcome[open]){overflow:hidden}
 #welcome{
- width:100%;height:100%;height:100dvh;max-height:none;max-width:none;
- margin:0;border:0;border-radius:0;overscroll-behavior:contain;
+ width:100%;height:100%;height:100dvh;max-height:none;max-width:none;overflow-y:auto;
+ inset:0;margin:0;border:0;outline:none;border-radius:0;overscroll-behavior:contain;
  background:radial-gradient(ellipse at 50% 0%,#63301c50,transparent 62%),
  radial-gradient(circle,#ffffff09 .85px,transparent 1px) center/19px 19px,#131315;
  -webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none
 }
 #welcome::backdrop{background:#131315}
+/* Keep the outgoing picker visible only for its fade, outside the modal layer. */
+#welcome.leaving:not([open]){display:block;position:fixed;z-index:7;pointer-events:none}
+/* The intro tap target covers the viewport. Show focus on its logo instead. */
+#opening:focus-visible,#returnIntro:focus-visible{outline:none}
+#opening:focus-visible img,#returnIntro:focus-visible svg{filter:drop-shadow(0 0 9px #ff955c99)}
 .welcomeShell{
  min-height:100%;width:min(100%,460px);margin:auto;display:flex;flex-direction:column;justify-content:center;
  padding:calc(32px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))
@@ -365,48 +370,59 @@ body:has(#welcome[open]){overflow:hidden}
 #forgetUser{color:#ffab8d}
 #diaryStatus:not(:empty){margin:16px auto 0;color:#c9c6cb;line-height:1.5}
 #diaryStatus.error{color:#ffae91}
-/* Keep the intro's landing position stable while the diary is loading. */
-#welcome.picking .welcomeShell{
- width:min(100%,520px);min-height:0;max-height:100%;
- height:calc(780px + env(safe-area-inset-top) + env(safe-area-inset-bottom));
- justify-content:flex-start;padding-inline:18px
+/* Scale the picker with the visible space between the notch and home indicator. */
+#welcome.picking{
+ --screen:100vh;
+ --usable:calc(var(--screen) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+ --space:clamp(4px,calc((var(--usable) - 440px) / 38),10px);
+ --poster-height:clamp(63px,calc(var(--usable) / 10 - 4px),87px);
+ --row-gap:clamp(10px,3.8vw,16px);
+ --gutter:max(clamp(16px,7.5vw,32px),env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))
 }
-#welcome.picking .wordmark{flex:none;font-size:19px;gap:5px;margin-bottom:20px}
-#welcome.picking .wordmark img{width:26px}
-#welcome.picking{align-content:center}
-#welcome.picking .welcomeContent{min-height:0;display:flex;flex-direction:column}
-#welcome.picking #welcomeTitle{font-size:clamp(32px,9vw,44px);letter-spacing:-1.6px}
-#diaryTools{display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px}
-#diaryTools button{height:44px;border-radius:99px;background:var(--shine),#ffffff08;box-shadow:var(--edge)}
-#switchUser{padding:0 14px;max-width:calc(100% - 52px)}
+@supports(height:100dvh){#welcome.picking{--screen:100dvh}}
+/* min-height centers short diaries. Taller ones grow and scroll from the logo
+   to Other movie in the same dialog, including in landscape and with large text. */
+#welcome.picking .welcomeShell{
+ width:min(100%,520px);padding-inline:var(--gutter);
+ padding-block:calc(2 * var(--space) + env(safe-area-inset-top,0px)) calc(2 * var(--space) + env(safe-area-inset-bottom,0px))
+}
+#welcome.picking .wordmark{
+ flex:none;gap:5px;font-size:clamp(17px,calc(12px + var(--usable) / 100),19px);
+ margin-bottom:calc(1.75 * var(--space))
+}
+#welcome.picking .wordmark img{width:1.36em}
+#welcome.picking .welcomeContent{flex:none;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+#welcome.picking #welcomeTitle{font-size:clamp(26px,min(9vw,calc(var(--usable) / 18)),44px);letter-spacing:-.045em}
+#diaryTools{display:flex;align-items:center;justify-content:space-between;margin:calc(1.5 * var(--space)) 0 calc(.75 * var(--space))}
+#diaryTools button{min-height:44px;border-radius:99px;background:var(--shine),#ffffff08;box-shadow:var(--edge)}
+#switchUser{padding:0 14px;max-width:calc(100% - 52px);min-width:0}
 #currentUser{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#refreshDiary{width:44px}
+#refreshDiary{width:44px;flex:none}
 #refreshDiary[aria-busy=true] svg{animation:spin .95s linear infinite}
-#watchList{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#454549 transparent}
-.watch{display:flex;width:100%;gap:16px;padding:10px 6px;text-align:left;border-radius:15px}
+/* Reserve the four rows during a slow launch so the logo doesn't jump. */
+#welcome.picking:has(#refreshDiary[aria-busy=true]) #diaryStatus:has(+ #watchList:empty){
+ min-height:calc(4 * (var(--poster-height) + 2 * var(--space)));
+ display:grid;place-items:center;margin:0
+}
+.watch{display:flex;width:100%;gap:var(--row-gap);padding:var(--space) 4px;text-align:left;border-radius:15px}
 .watch:focus-visible{outline-offset:-2px}
 .watch+.watch{position:relative}
-.watch+.watch::before{content:"";position:absolute;top:0;left:81px;right:6px;height:1px;background:#ffffff13}
-.cover{position:relative;display:grid;place-items:center;width:58px;height:87px;flex:none;overflow:hidden;border-radius:7px;background:#393638;color:#ffa681;font:30px Georgia,serif}
+.watch+.watch::before{
+ content:"";position:absolute;top:0;left:calc(4px + var(--poster-height) * 2 / 3 + var(--row-gap));
+ right:4px;height:1px;background:#ffffff13
+}
+.cover{position:relative;display:grid;place-items:center;aspect-ratio:2/3;height:var(--poster-height);flex:none;overflow:hidden;border-radius:7px;background:#393638;color:#ffa681;font:30px Georgia,serif}
 .cover img{position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
-.watchCopy{display:grid;flex:1;gap:5px;min-width:0}
-.watchCopy strong{font-size:17px;line-height:1.24;letter-spacing:-.35px;overflow-wrap:anywhere}
-.watchCopy small{color:#bab8bf;font-weight:450;font-size:13px}
+.watchCopy{display:grid;grid-template-columns:minmax(0,1fr);flex:1;gap:clamp(3px,calc(var(--space) / 2),5px);min-width:0}
+.watchCopy strong{font-size:clamp(16px,4vw,17px);line-height:1.24;letter-spacing:-.35px;overflow-wrap:anywhere}
+.watchCopy small{color:#bab8bf;font-weight:450;font-size:clamp(12px,3vw,13px)}
 .watchCopy canvas{display:block;max-width:100%;height:auto}
 .watchArrow{color:#a9a5ac;font:26px/1 Arial}
-#welcome.picking #skipWelcome{flex:none;width:100%;height:50px;background:var(--shine),#343438;box-shadow:var(--edge);color:#fff;font-size:16px}
-#welcome.picking #skipWelcome::before{content:"+";font-size:21px;line-height:1;font-weight:400;color:var(--warm)}
-@media(max-height:780px){
- #welcome.picking .welcomeShell{padding-block:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-bottom))}
- #welcome.picking .wordmark{margin-bottom:12px}
- #diaryTools{margin:10px 0 4px}
- .watch{padding-block:8px}
- .cover{width:46px;height:69px}
- .watchCopy{gap:3px}
- .watchCopy strong{font-size:16px}
- .watchCopy small{font-size:12px}
- .watch+.watch::before{left:68px}
+#welcome.picking #skipWelcome{
+ flex:none;width:100%;min-height:calc(40px + var(--space));margin-top:calc(1.5 * var(--space));
+ background:var(--shine),#343438;box-shadow:var(--edge);color:#fff;font-size:16px
 }
+#welcome.picking #skipWelcome::before{content:"+";font-size:21px;line-height:1;font-weight:400;color:var(--warm)}
 @media(max-width:760px){
  #go{height:44px}
  #u{height:42px}
@@ -422,7 +438,7 @@ body:has(#welcome[open]){overflow:hidden}
  .continue:hover{background-color:#ff9167}
 }
 #opening{
- width:100%;height:100%;flex-direction:column;border-radius:0;outline-offset:-6px;
+ width:100%;height:100%;flex-direction:column;border-radius:0;
  background:radial-gradient(ellipse closest-side at 50% 46%,#ff723518,transparent 85%)
 }
 #opening span{display:grid;justify-items:center;gap:14px;font-size:clamp(34px,10vw,48px);font-weight:720;letter-spacing:-.05em}
@@ -442,7 +458,7 @@ body:has(#welcome[open]){overflow:hidden}
 /* The three cuts of the Premiere mark come together, then travel to the header. */
 #returnIntro{
  position:relative;isolation:isolate;display:flex;width:100%;height:100%;overflow:hidden;
- border-radius:0;outline-offset:-6px
+ border-radius:0
 }
 #returnIntro::before,#returnIntro::after{
  content:"";position:absolute;pointer-events:none;z-index:-1
@@ -507,6 +523,7 @@ footer{flex-wrap:wrap;gap:0 10px}
 .installLink{min-height:44px;gap:7px;color:#c7c6cd;font-size:13px;font-weight:530;border-radius:22px}
 .installLink svg{color:#ff9c71;width:18px;height:18px}
 #welcome .installLink{display:flex;flex:none;align-self:center;margin:6px auto 0;padding:0 12px}
+#welcome.picking .installLink{margin-top:calc(var(--space) - 4px)}
 #installHelp{width:min(400px,calc(100% - 28px));max-height:90dvh;padding:26px 22px;overscroll-behavior:contain}
 #installHelp img{display:block;border-radius:16px;box-shadow:0 0 0 1px #ffffff22,0 5px 16px #0004}
 #installHelp h2{margin-top:18px;font-size:24px;font-weight:650;letter-spacing:-.7px}
@@ -524,21 +541,3 @@ footer{flex-wrap:wrap;gap:0 10px}
 #installNow{margin-top:20px}
 @media(hover:hover) and (pointer:fine){.installLink:hover{color:white}}
 @media(display-mode:standalone){.installLink{display:none!important}}
-
-@media(max-height:700px){
- #welcome.picking .welcomeShell{padding-block:calc(12px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-bottom))}
- #welcome.picking .wordmark{font-size:17px;margin-bottom:8px}
- #welcome.picking .wordmark img{width:23px}
- #welcome.picking #welcomeTitle{font-size:32px}
- #diaryTools{margin:6px 0 4px}
- .watch{padding-block:5px}
- #welcome.picking .installLink{margin-top:0}
- #welcome.picking #skipWelcome{margin-top:6px;height:44px}
-}
-@media(max-height:500px){
- /* Scroll from the top in landscape so the brand stays within reach. */
- #welcome.picking{align-content:start}
- #welcome.picking .welcomeShell{max-height:none;height:auto}
- #welcome.picking #welcomeTitle{font-size:28px}
- #welcome.picking #watchList{overflow:visible}
-}
