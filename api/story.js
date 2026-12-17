@@ -56,6 +56,33 @@ function names(h, n) {
   while ((m = re.exec(h)) && out.length < n) { const v = dec(m[1] || m[2]); if (!out.includes(v)) out.push(v); }
   return out;
 }
+// Prefer the ordered list itself to avoid pulling films from the page sidebar.
+function listFilmTitles(html){
+  for(const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){
+    try{
+      const data=JSON.parse(m[1].replace(/\/\*[\s\S]*?\*\//g,''));
+      const list=[data,...(data['@graph']||[])].find(x=>Array.isArray(x.itemListElement));
+      const titles=list?.itemListElement.map(x=>x.item?.name||x.name).filter(x=>typeof x==='string'&&x.trim());
+      if(titles?.length)return titles.slice(0,11).map(x=>dec(x.trim()));
+    }catch{}
+  }
+  const content=html.match(/<(ol|ul)\b[^>]*class="[^"]*(?:poster-list|film-list|js-list-entries)[^"]*"[^>]*>([\s\S]*?)<\/\1>/i)?.[2]||html;
+  const titles=[];
+  for(const match of content.matchAll(/<[^>]+(?:data-film-name|data-item-name|data-item-full-display-name|alt="Poster for )[^>]*>/gi)){
+    const tag=match[0];
+    if(/data-item-type="/.test(tag)&&!/data-item-type="film"/i.test(tag))continue;
+    const name=tag.match(/data-item-full-display-name="([^"]+)"/i)?.[1]||
+      tag.match(/(?:data-film-name|data-item-name)="([^"]+)"/i)?.[1]||
+      tag.match(/alt="Poster for ([^"]+)"/i)?.[1];
+    if(!name)continue;
+    const title=dec(name).trim();
+    if(!title||titles.at(-1)===title||titles.at(-1)===title.replace(/\s+\(\d{4}\)$/,''))continue;
+    if(tag.includes('alt="Poster for ')&&titles.at(-1)?.replace(/\s+\(\d{4}\)$/,'')===title)continue;
+    titles.push(title);
+    if(titles.length===11)break;
+  }
+  return titles;
+}
 const LANGS = 'en,null,hi,ta,te,ml,kn,bn,mr,pa,ur,ko,ja,zh,fr,es,de,it,pt,ru,tr,ar,th,id,pl,nl,sv,da,no,fi,el,he,fa,vi,cs,hu,ro,uk';
 async function tmdb(title, year, id) {
   const k = process.env.TMDB_KEY;
@@ -86,18 +113,45 @@ const tag = (x, t) => { const m = x.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*
 const cdata = x => dec(x.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1'));
 async function feed(user) {
   const r = await fetch('https://letterboxd.com/' + encodeURIComponent(user) + '/rss/', { signal: AbortSignal.timeout(4500), headers: { 'user-agent': UA, accept: 'application/rss+xml,text/xml,*/*' } });
-  if (!r.ok) throw new Error('feed returned ' + r.status);
+  if (!r.ok) throw Object.assign(new Error('feed returned ' + r.status), {status:r.status});
   const xml = await r.text();
+  if (!/<(?:rss|item)\b/i.test(xml)) throw new Error('Invalid feed');
+  const field = (x, name) => cdata(tag(x, name)).trim();
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(m => {
     const x = m[1], d = cdata(tag(x, 'description'));
     const text = strip(d.replace(/<p>\s*<img[^>]*>\s*<\/p>/i, ''));
     return {
-      link: tag(x, 'link'), title: dec(tag(x, 'letterboxd:filmTitle')), year: tag(x, 'letterboxd:filmYear'),
-      rating: +tag(x, 'letterboxd:memberRating') || 0, liked: /yes/i.test(tag(x, 'letterboxd:memberLike')),
-      date: tag(x, 'letterboxd:watchedDate'), tmdb: tag(x, 'tmdb:movieId'),
-      img: (d.match(/<img[^>]+src="([^"]+)"/) || [])[1] || '', review: /^Watched on /i.test(text) ? '' : text
+      link: field(x, 'link'), title: field(x, 'letterboxd:filmTitle'), year: field(x, 'letterboxd:filmYear'),
+      rating: Math.max(0,Math.min(5,+field(x, 'letterboxd:memberRating') || 0)), liked: /yes/i.test(field(x, 'letterboxd:memberLike')),
+      date: field(x, 'letterboxd:watchedDate'), tmdb: field(x, 'tmdb:movieId'),
+      img: (d.match(/<img[^>]+src="([^"]+)"/) || [])[1] || '', review: /^Watched on [^\n]+$/i.test(text) ? '' : text
     };
   }).filter(e => e.title);
+}
+async function recentWatches(user, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (typeof user !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(user)) {
+    return res.status(400).json({error:'Enter a Letterboxd username.'});
+  }
+  let items;
+  try { items = await feed(user); }
+  catch (err) {
+    if (err.status === 404) return res.status(404).json({error:'Username not found. Check the spelling and try again.'});
+    return res.status(502).json({error:'Could not load this public diary. Try again or paste a review link in the editor.'});
+  }
+  const seen = new Set(), entries = [];
+  for (const item of items) {
+    const link = parse(item.link);
+    // Keep individual diary URLs so separate watches of the same film survive.
+    if (link?.type !== 'review' || link.user.toLowerCase() !== user.toLowerCase() || seen.has(link.url)) continue;
+    seen.add(link.url);
+    entries.push({
+      url:link.url, title:item.title, year:item.year, date:item.date, review:item.review,
+      rating:item.rating, liked:item.liked, poster:item.img
+    });
+  }
+  entries.sort((a,b)=>b.date.localeCompare(a.date));
+  return res.status(200).json({user,entries:entries.slice(0,4)});
 }
 async function expand(u) {
   const signal = AbortSignal.timeout(4500);
@@ -119,7 +173,9 @@ async function expand(u) {
 async function posterFor(t) {
   const k = process.env.TMDB_KEY; if (!k || !t) return '';
   try {
-    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + encodeURIComponent(t) + '&api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(5000)})).json();
+    const year = t.match(/\s+\(((?:18|19|20)\d{2})\)\s*$/);
+    const query = encodeURIComponent(year ? t.slice(0,year.index) : t) + (year ? '&year=' + year[1] : '');
+    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + query + '&api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(5000)})).json();
     const f = r.results && r.results[0];
     return f && f.poster_path ? 'https://image.tmdb.org/t/p/w500' + f.poster_path : '';
   } catch (e) { return ''; }
@@ -143,6 +199,7 @@ async function avatarOf(user) {
 
 module.exports = async (req, res) => {
   try {
+    if (req.query.recent !== undefined) return await recentWatches(req.query.recent, res);
     if (req.query.titles) {
       const t = String(req.query.titles).split('|').slice(0, 4);
       return res.status(200).json({ posters: await Promise.all(t.map(posterFor)) });
@@ -180,7 +237,11 @@ module.exports = async (req, res) => {
       out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
       out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
     } else if (p.type === 'list') {
-      out.title = ot || nice(p.slug); out.items = names(h, 10);
+      out.title = ot.replace(/^\u200e/,'').replace(/,? a list of films by .+$/i,'').trim() || nice(p.slug);
+      const titles = listFilmTitles(h);
+      out.items = titles.slice(0,10);
+      out.hasMore = titles.length > 10;
+      out.posters4 = await Promise.all(out.items.slice(0,4).map(posterFor));
     } else {
       const nm = (ot.match(/^(.*?)[’']s\s+profile/i) || [])[1];
       out.title = nm || '@' + p.user; out.items = names(h, 4);
