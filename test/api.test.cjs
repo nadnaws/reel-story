@@ -112,3 +112,49 @@ test('only four most recent entries are sent to the picker',async t=>{
   const r=await get(t,{recent:'ana'},story,[new Response(feed)]);
   assert.deepEqual(r.body.entries.map(e=>e.title),['Film 6','Film 5','Film 4','Film 3']);
 });
+
+const profile='https://letterboxd.com/ana/';
+const photo='https://a.ltrbxd.com/resized/avatar/upload/1/2/ana-0-220-0-220-crop.jpg';
+const channel='<rss><channel><image><url><![CDATA['+photo+']]></url></image><item>'+
+  '<link>'+profile+'film/test/</link><letterboxd:filmTitle>Test</letterboxd:filmTitle>'+
+  '<description><![CDATA[<p><img src="https://a.ltrbxd.com/film.jpg"></p>]]></description></item></channel></rss>';
+test('Editorial uses the profile owner photo even when another avatar appears first',async t=>{
+  const html='<img src="'+photo.replace('ana-','other-')+'"><meta property="og:image" content="'+photo.replace('https:','')+'?v=4&amp;crop=1"><img alt="Poster for Past Lives">';
+  const r=await get(t,{url:profile},story,[new Response(html)]);
+  assert.equal(r.body.avatar,photo+'?v=4&crop=1');
+  assert.deepEqual(r.body.items,['Past Lives']);assert.equal(r.calls.length,1);
+});
+test('a blocked profile can recover the member photo and recently watched films together',async t=>{
+  const r=await get(t,{url:profile},story,[new Response('',{status:403}),new Response(channel)]);
+  assert.equal(r.body.avatar,photo);assert.deepEqual(r.body.posters4,['https://a.ltrbxd.com/film.jpg']);
+  assert.equal(r.calls.length,2);
+});
+test('missing profile photo uses channel image without replacing favorites',async t=>{
+  const r=await get(t,{url:profile},story,[new Response('<img alt="Poster for Moonlight">'),new Response(channel)]);
+  assert.equal(r.body.avatar,photo);assert.deepEqual(r.body.items,['Moonlight']);
+});
+test('recent watch carries the profile picture into the editor',async t=>{
+  const r=await get(t,{recent:'ana'},story,[new Response(channel)]);
+  assert.equal(r.body.entries[0].avatar,photo);
+});
+test('username lookup handles escaped avatar URLs',async t=>{
+  const r=await get(t,{avatar:'ana'},story,[new Response('<div class="profile-avatar"><img data-src="'+photo.replaceAll('/','\\/')+'"></div>')]);
+  assert.equal(r.body.avatar,photo);assert.deepEqual(r.calls,[profile]);
+});
+test('an invalid profile handle cannot start an image lookup',async t=>{
+  const r=await get(t,{avatar:'../test'},story,[]);
+  assert.equal(r.code,400);assert.equal(r.calls.length,0);
+});
+test('an avatar can redirect to a resized image on a Letterboxd CDN',async t=>{
+  const full=photo.replace('a.ltrbxd.com','a-1.ltrbxd.com');
+  const r=await get(t,{u:photo},image,[Response.redirect(full),new Response('image',{headers:{'Content-Type':'image/jpeg'}})]);
+  assert.deepEqual(r.calls,[photo,full]);assert.equal(r.code,200);
+});
+test('the image proxy rechecks a redirected avatar host',async t=>{
+  const r=await get(t,{u:photo},image,[Response.redirect('https://example.org/photo')]);
+  assert.equal(r.code,400);assert.deepEqual(r.calls,[photo]);
+});
+test('a broken stored avatar can recover through the diary channel',async t=>{
+  const r=await get(t,{avatar:'ana',retry:'1'},story,[new Response(channel)]);
+  assert.deepEqual(r.calls,[profile+'rss/']);assert.equal(r.body.avatar,photo);
+});

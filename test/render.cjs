@@ -95,6 +95,43 @@ const run=source=>vm.runInContext(source,ctx);
   styles.click();
   motion.matches=true;
   console.log('Dock dragging, cancellation, vertical gestures, arrow keys, list sections and reduced motion passed');
+  // Model the strip at phone width. Browsing and selecting are separate.
+  const rail=elements.rail,tiles=rail.children;
+  assert.equal(tiles.length,11);
+  assert.equal(elements.all,undefined);
+  Object.assign(rail,{clientWidth:390,scrollWidth:1132,firstElementChild:tiles[0],
+    scrollTo({left,behavior}){
+      this.scrollLeft=Math.max(0,Math.min(left,this.scrollWidth-this.clientWidth));
+      this.behavior=behavior;this.onscroll();
+    },
+    scrollBy(options){this.scrollTo({...options,left:this.scrollLeft+options.left})}
+  });
+  tiles.forEach((tile,i)=>Object.assign(tile,{offsetLeft:22+i*100,offsetWidth:88}));
+  rail.onscroll();assert(elements.prev.disabled);
+  elements.next.click();assert.equal(rail.scrollLeft,200);
+  assert.equal(run('state.style'),'diary');
+  elements.prev.click();assert.equal(rail.scrollLeft,0);
+  const score=tiles.find(tile=>tile.dataset.style==='score');
+  score.click();
+  assert.equal(run('state.style'),'score');assert.equal(score['aria-pressed'],'true');
+  assert.equal(rail.behavior,'instant');assert(!elements.accents.hidden);
+  assert(score.offsetLeft+score.offsetWidth<=rail.scrollLeft+rail.clientWidth);
+  const press=(target,key)=>rail.onkeydown({key,target,preventDefault(){}});
+  motion.matches=false;press(score,'End');
+  assert.equal(run('state.style'),'backdrop2');assert(elements.next.disabled);
+  assert.equal(rail.behavior,'smooth');
+  press(tiles.at(-1),'Home');assert.equal(rail.scrollLeft,0);
+  press(tiles[0],'ArrowRight');assert.equal(run('state.style'),'card');
+  press(tiles[1],'ArrowLeft');assert.equal(run('state.style'),'diary');
+  motion.matches=true;
+  delete rail.clientWidth;
+  run("state.ty='list';ensureStyle();refresh()");
+  assert.equal(rail.children.length,3);
+  run("state.ty='profile';ensureStyle();refresh()");
+  assert.equal(rail.children.length,1);
+  assert(elements.ti.parentNode.hidden);
+  run('state=sample();ensureStyle();refresh();recent.length=0;future.length=0');
+  console.log('Template strip, arrow scrolling, keyboard selection and story type changes passed');
   // Guard the flat shoulders, central notch and tip positions in 24-unit space.
   for(const [name,width,edges] of [
     ['star',120,[[12,.5,18.5],[6,8.3,22.4],[2,8.3,10.7]]],
@@ -133,7 +170,7 @@ const run=source=>vm.runInContext(source,ctx);
         if(pixels[k]===0&&pixels[k+1]===224&&pixels[k+2]===84)green++;
         if(pixels[k]===255&&pixels[k+1]===128&&pixels[k+2]===0)orange++;
       }
-      if(ctx.key!=='score')assert(green>1000,ctx.key+' lost green stars');
+      assert(green>1000,ctx.key+' lost green stars');
       assert(orange>480,ctx.key+' lost orange heart');
     }
     c.drawImage(elements.out,i%5*216,Math.floor(i/5)*384,216,384);i++;
@@ -141,6 +178,15 @@ const run=source=>vm.runInContext(source,ctx);
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
   assert.equal(i,15);
+  run("state={...sample(),style:'score',color:'#000000'};media={};render()");
+  assert.equal(run('clipped'),false);
+  // Text-only artwork fallback, long reviews, and unrated stories must export.
+  run("state.ti='Long title '.repeat(16);state.rv='Long review '.repeat(45);render()");
+  assert.equal(run('clipped'),true);
+  run("state.rating=0;state.rv='';render();state.liked=false;render()");
+  assert.equal(run('clipped'),false);
+  run("media={poster,bg,favs:[]}");
+
   assert.equal(run("Object.keys(profiles).join()"),'editorial');
   for(const old of ['top4','spotlight']){
     ctx.old=old;
@@ -222,11 +268,19 @@ const run=source=>vm.runInContext(source,ctx);
   };
   const settle=()=>new Promise(resolve=>setImmediate(resolve));
   const submit=async text=>{el.handle.value=text;el.usernameForm.onsubmit({preventDefault(){}});await settle()};
+  let endIntro;
+  el.opening.hidden=true;motion.matches=false;
+  ctx.setTimeout=(callback,ms)=>{if(ms===1450)endIntro=callback};
   run(diary);
   assert(el.welcome.open&&!el.usernameForm.hidden);assert.equal(calls.length,0);
   await submit('bad/name');assert.equal(calls.length,0);
   fail=true;await submit('missing');assert.equal(saved.size,0);assert.equal(el.diaryStatus.textContent,'Unknown user');
+  assert(el.opening.hidden&&!endIntro);
   fail=false;await submit('@ana');
+  assert(!el.opening.hidden&&el.welcomeShell.hidden);
+  assert.deepEqual([...saved.values()],['ana']);
+  endIntro();endIntro=null;
+  assert(el.opening.hidden&&!el.welcomeShell.hidden);
   assert.equal(calls.at(-1),'/api/story?recent=ana');
   assert.equal(el.currentUser.textContent,'@ana');
   assert.equal(el.watchList.children.length,4);
@@ -237,6 +291,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(run('state.us'),'ana');assert.equal(run('state.rv'),'Rewatch 2');
   assert.equal(run('state.rating'),4.5);assert.equal(run('state.dt'),'2026-10-12');
   run("diaryUsername=''");run(diary);await settle();
+  assert(el.opening.hidden&&!endIntro);
   assert(el.welcome.open&&el.usernameForm.hidden);assert.equal(el.currentUser.textContent,'@ana');
   assert.equal(el.watchList.children.length,4);assert.equal(calls.at(-1),'/api/story?recent=ana');
   el.skipWelcome.click();
@@ -245,17 +300,65 @@ const run=source=>vm.runInContext(source,ctx);
   el.recentBtn.click();await settle();el.switchUser.click();
   fail=true;await submit('unknown');assert.deepEqual([...saved.values()],['ana']);
   fail=false;await submit('https://letterboxd.com/alex/');assert.deepEqual([...saved.values()],['alex']);
+  assert(el.opening.hidden&&!endIntro);
   el.switchUser.click();el.forgetUser.click();assert.equal(saved.size,0);
+  await submit('alex');assert(!el.opening.hidden);
+  el.opening.click();
+  assert(el.opening.hidden&&!el.welcomeShell.hidden&&el.welcome.open);
+  el.switchUser.click();el.forgetUser.click();
+  motion.matches=true;endIntro=null;
   assert.equal(run('state.rv'),'Rewatch 2');
   el.skipWelcome.click();assert(!el.welcome.open);
   ctx.localStorage.setItem=()=>{throw Error('storage blocked')};
   el.recentBtn.click();await submit('ana');
+  assert(el.opening.hidden&&!endIntro);
   assert.match(el.diaryStatus.textContent,/storage is unavailable/);
   assert.equal(el.watchList.children.length,4);
   fail=true;el.refreshDiary.click();await settle();
   assert.equal(el.skipWelcome.textContent,'Other movie');
   assert.equal(el.diaryStatus.textContent,'Unknown user');
   el.skipWelcome.click();assert(!el.welcome.open);
-  console.log('Setup, saved handle, four recent watches, rewatch import, Other movie, switching and forgetting passed');
+  console.log('First-use intro, skip, reduced motion, saved handle, four recent watches, rewatch import, Other movie, switching and forgetting passed');
+  // Follow an avatar from a username lookup through to the exported pixels.
+  const fixture=createCanvas(90,60),paint=fixture.getContext('2d');
+  paint.fillStyle='#2879de';paint.fillRect(0,0,90,60);
+  paint.fillStyle='#f81d46';paint.fillRect(0,0,15,60);
+  const source='https://a.ltrbxd.com/resized/avatar/upload/owner.jpg';
+  ctx.source=source;ctx.fixture=fixture;
+  run("cache.set(source,Promise.resolve(fixture));state={...blank(),ty:'profile',ti:'@ana',us:'@ana',it:'Moonlight\\nPast Lives\\nAftersun\\nAnora'};ensureStyle()");
+  const lookups=[];
+  ctx.fetch=async url=>{lookups.push(url);return {ok:true,json:async()=>({avatar:source})}};
+  await run('loadMedia()');
+  assert.deepEqual(lookups,['/api/story?avatar=ana']);
+  assert.equal(run('state.avatar'),source);
+  const pen=el.out.getContext('2d'),original=pen.fillText,labels=[];
+  pen.fillText=function(text,...args){
+    labels.push({text,font:this.font});return original.call(this,text,...args);
+  };
+  run('render()');
+  pen.fillText=original;
+  const identity=labels.filter(({text})=>text.includes('ana'));
+  assert.equal(identity.length,1);
+  assert.equal(identity[0].text,'@ana');
+  assert.match(identity[0].font,/700 126px/);
+  assert.equal(run("filename('png')"),'ana-story.png');
+  const png=await run("currentFile('png').arrayBuffer()");
+  const exported=await loadImage(Buffer.from(png)),out=createCanvas(1080,1920);
+  out.getContext('2d').drawImage(exported,0,0);
+  assert.deepEqual(pixel(out,903,268),[40,121,222,255]);
+  assert.deepEqual(pixel(out,831,268),[40,121,222,255]);
+  assert.deepEqual(pixel(out,820,185),[242,237,227,255]);
+  el.remove.click();await settle();run('render()');
+  assert.equal(run('media.avatar'),null);
+  assert.equal(lookups.length,1);
+  assert.notDeepEqual(pixel(el.out,903,268),[58,63,72,255]);
+  let resolveOld;
+  ctx.fetch=()=>new Promise(resolve=>resolveOld=resolve);
+  const oldLookup=run("state.avatarRemoved=false;loadMedia()");
+  await settle();
+  await run("state.avatar='data:image/png;base64,fixture';cache.set(state.avatar,Promise.resolve(poster));loadMedia()");
+  resolveOld({ok:true,json:async()=>({avatar:source})});await oldLookup;
+  assert(run("media.avatar===poster&&state.avatar.startsWith('data:')"));
+  console.log('Single bold handle, profile avatar lookup, PNG crop, explicit removal and stale lookup handling passed');
   console.log('15 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
