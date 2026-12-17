@@ -1,5 +1,5 @@
 'use strict';
-const films={diary:'Diary',card:'Poster card',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
+const films={diary:'Diary',card:'Poster card',cardreview:'Card + review',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
 const profiles={editorial:'Editorial'};
 const lists={collection:'Collection',ranked:'Ranked',paper:'Paper'};
 const palettes={'#ff8047':'Tangerine','#ffd062':'Gold','#6ce5a3':'Mint','#67c5ff':'Sky','#b99aff':'Lilac','#ff8ab1':'Pink','#fffaf2':'Ivory'};
@@ -183,11 +183,12 @@ function paginate(){
   const key=JSON.stringify([state.style,state.font,state.rv,state.ti,!!(state.rating||state.liked)]);
   if(key===paginationKey)return;
   slide=0;slides=[];paginationKey=key;
-  if(state.style!=='diary'||!state.rv.trim())return;
+  const reviewBox=state.style==='diary'?diaryReviewBox:state.style==='cardreview'?cardReviewBox:null;
+  if(!reviewBox||!state.rv.trim())return;
   setRV(state.font);
   const c=canvas.getContext('2d');
   c.save();
-  const {start,bottom,width,spacing,sizes}=diaryReviewBox(c,data());
+  const {start,bottom,width,spacing,sizes}=reviewBox(c,data());
   const s=sizes.at(-1),lh=s*spacing;
   c.font=RV.st('400')+' '+s+'px '+RV.fam;
   const rows=lines(c,state.rv.trim(),width);
@@ -212,10 +213,10 @@ function draw(target,style){
   accent=state.color;setRV(state.font);
   const d=data();
   if(target!==canvas&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
-  if(style==='diary'&&slides.length)d.split=slides[slide];
+  if(style===state.style&&slides.length)d.split=slides[slide];
   try{X[style](c,d)}finally{c.restore()}
 }
-const reviewStyles=['diary','ticket','quote','vertical','sticker','score','duotone'];
+const reviewStyles=['diary','cardreview','ticket','quote','vertical','sticker','score','duotone'];
 let lastStyle,lastSlide;
 function render(){
   paginate();
@@ -234,6 +235,7 @@ function render(){
   }
   lastStyle=state.style;lastSlide=slide;
   $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Diary to split it into stories.':
+    state.rv&&state.style==='card'?'Choose Card + review to include your review.':
     state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Diary to show it.':'';
   canvas.setAttribute('aria-label',data().title+' — '+templates()[state.style]+' story preview');
 }
