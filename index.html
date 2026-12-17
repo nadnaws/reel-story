@@ -5,8 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Premiere — Letterboxd Story Editor</title>
 <meta name="description" content="Create a story from a Letterboxd review, film, list or profile. Choose a template, edit your story and export it in full resolution.">
+<meta name="theme-color" content="#131315">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Premiere">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="icon" href="assets/mark.svg">
 <link rel="stylesheet" href="studio.css">
+<script src="install.js" defer></script>
 <script src="templates.js" defer></script>
 <script src="studio.js" defer></script>
 <script src="diary.js" defer></script>
@@ -15,6 +23,7 @@
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <symbol id="undoIcon" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 1 1 0 12h-3"/></symbol>
 <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></symbol>
+<symbol id="installIcon" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="4"/><path d="M8.5 10.5h7M12 7v7M10 18.5h4"/></symbol>
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
 <symbol id="nextIcon" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 <symbol id="up" viewBox="0 0 24 24"><path d="M12 17V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
@@ -59,8 +68,14 @@
     </nav>
     <div class="scroll">
       <section id="pane-styles" data-pane="styles">
-        <div class="heading"><h2 id="templateTitle">Templates</h2><div class="pages"><button id="all" class="quiet">View all</button><button id="prev" class="icon flip" aria-label="Previous templates"><svg><use href="#nextIcon"/></svg></button><button id="next" class="icon" aria-label="Next templates"><svg><use href="#nextIcon"/></svg></button></div></div>
-        <div id="rail"></div>
+        <div class="heading">
+          <h2 id="templateTitle">Templates</h2>
+          <div id="railControls" hidden>
+            <button id="prev" class="icon flip" aria-controls="rail" aria-label="Scroll to earlier templates"><svg><use href="#nextIcon"/></svg></button>
+            <button id="next" class="icon" aria-controls="rail" aria-label="Scroll to more templates"><svg><use href="#nextIcon"/></svg></button>
+          </div>
+        </div>
+        <div id="rail" role="group" aria-labelledby="templateTitle"></div>
         <div id="accents"><h2>Accent color</h2><div id="colors"><label class="picker" title="Custom color"><input id="custom" type="color" aria-label="Custom accent color" value="#ff8047"><b>+</b></label></div></div>
       </section>
       <section id="pane-artwork" data-pane="artwork" hidden>
@@ -72,6 +87,7 @@
           <p class="hint" id="artTip"></p>
         </div>
         <div id="portrait" class="heading"><h2>Profile picture</h2><button id="remove">Remove</button><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="pa" accept="image/jpeg,image/png,image/webp"></label></div>
+        <p class="hint" id="photoStatus" role="status"></p>
       </section>
       <section id="pane-text" data-pane="text" hidden>
         <label><span id="titleLabel">Title</span><input id="ti" maxlength="180"></label>
@@ -101,7 +117,7 @@
         <textarea id="rv" rows="4" placeholder="What did you think?"></textarea>
         <p id="reviewTip" class="hint"></p>
       </div>
-      <footer><span id="saved"></span><button id="about">About Premiere</button></footer>
+      <footer><span id="saved"></span><button type="button" class="installLink" hidden><svg aria-hidden="true"><use href="#installIcon"/></svg>Add to Home Screen</button><button id="about">About Premiere</button></footer>
     </div>
   </aside>
   <section class="stage" aria-label="Preview">
@@ -117,7 +133,10 @@
   </section>
 </main>
 <dialog id="welcome" aria-labelledby="welcomeTitle">
-  <div class="welcomeShell">
+  <button id="opening" type="button" aria-label="Skip Premiere intro" hidden>
+    <span><img src="assets/mark.svg" alt="">Premiere</span>
+  </button>
+  <div id="welcomeShell" class="welcomeShell">
     <div class="wordmark"><img src="assets/mark.svg" alt="">Premiere</div>
     <div class="welcomeContent">
       <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome<span>.</span></h2>
@@ -136,8 +155,31 @@
       <div id="watchList" hidden></div>
       <button id="skipWelcome">Continue without a username</button>
       <button id="forgetUser" hidden>Forget username</button>
+      <button type="button" class="installLink" hidden><svg aria-hidden="true"><use href="#installIcon"/></svg>Add to Home Screen</button>
     </div>
   </div>
+</dialog>
+<dialog id="installHelp" aria-labelledby="installTitle">
+  <button id="installClose" class="icon close" aria-label="Close installation instructions" autofocus><svg><use href="#close"/></svg></button>
+  <img src="assets/apple-touch-icon.png" width="62" height="62" alt="">
+  <h2 id="installTitle">Add to Home Screen</h2>
+  <p>Open Premiere from your phone in one tap.</p>
+  <p id="installPreview" hidden>To install, open <a href="https://reel-story-seven.vercel.app/" target="_blank" rel="noopener">Premiere online</a> on your phone.</p>
+  <div class="platforms" role="group" aria-label="Your device">
+    <button id="installIOS" aria-controls="iosSteps">iPhone &amp; iPad</button>
+    <button id="installAndroid" aria-controls="androidSteps">Android</button>
+  </div>
+  <ol id="iosSteps">
+    <li>Open Premiere in <b>Safari</b>.</li>
+    <li>Tap <svg aria-hidden="true"><use href="#share"/></svg> <b>Share</b> in the toolbar or page menu. Choose <b>Add to Home Screen</b>.</li>
+    <li>Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.</li>
+  </ol>
+  <ol id="androidSteps" hidden>
+    <li>Open Premiere in <b>Chrome</b>.</li>
+    <li>Tap <b>⋮</b> and choose <b>Install and create shortcut</b> or <b>Add to Home screen</b>.</li>
+    <li>Choose <b>Install</b> and confirm.</li>
+  </ol>
+  <button class="continue" id="installNow" hidden>Install Premiere</button>
 </dialog>
 <dialog id="modal"><button class="icon close" aria-label="Close"><svg><use href="#close"/></svg></button><div id="large"><div hidden id="saveHelp">Press and hold to save the image, then add it to your Instagram story.</div><img alt="Full story preview"></div>
 <div id="info"><h2>About Premiere</h2><p>Paste a public Letterboxd film, review, list or profile link. You can also start a new story and enter the details yourself.</p><p>Your latest draft is saved in this browser when storage is available. Uploaded images stay on this device. New story clears the draft.</p><p>Premiere is independent of Letterboxd Limited. Film imagery comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></dialog>

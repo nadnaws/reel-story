@@ -2,7 +2,7 @@
   "name": "reel-story",
   "private": true,
   "scripts": {
-    "test": "node --test test/api.test.cjs",
+    "test": "node --test test/api.test.cjs test/install.test.cjs",
     "test:render": "node test/render.cjs"
   },
   "devDependencies": {

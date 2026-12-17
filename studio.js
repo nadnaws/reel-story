@@ -27,7 +27,7 @@ function sample(){
   return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,liked:true,
     poster:'assets/poster.jpg',bg:'assets/still.jpg',posters:['assets/poster.jpg'],backs:['assets/still.jpg']};
 }
-let state=sample(),accent=null,clipped=false,pane='styles',page=0,all=false,railKey='',generation=0;
+let state=sample(),accent=null,clipped=false,pane='styles',generation=0;
 let lastEdit='',lastTime=0,importId=0,request,thumbTimer,drawId,toastId,noticeId,favTimer,saveTimer,db;
 function toast(msg){
   $('toast').textContent=msg;clearTimeout(toastId);
@@ -41,7 +41,6 @@ function templates(){return state.ty==='profile'?profiles:state.ty==='list'?list
 function isFilm(){return templates()===films}
 function ensureStyle(){
   if(!Object.hasOwn(templates(),state.style))state.style=Object.keys(templates())[0];
-  page=Math.floor(Object.keys(templates()).indexOf(state.style)/4);
 }
 function pressed(b,on){b.setAttribute('aria-pressed',String(!!on))}
 function remember(group=''){
@@ -120,16 +119,49 @@ function load(src){
   promise.then(img=>{if(!img)cache.delete(src)});
   return promise;
 }
-let media={},loading=false;
-async function loadMedia(){
+let media={},loading=false,avatarRequest;
+// Avoid re-fetching a missing picture on every edit to the favorites list.
+const missingPictures=new WeakSet();
+async function loadAvatar(version,delay){
+  if(state.ty==='list'||state.avatarRemoved)return null;
+  const source=state.avatar||'',user=state.us.trim().replace(/^@/,'');
+  const photo=await load(source);
+  if(version!==generation||photo||state.ty!=='profile'||source.startsWith('data:')||
+    missingPictures.has(state)||typeof previewWatches!=='undefined'||
+    !/^[a-z0-9_]{1,40}$/i.test(user))return photo;
+  // Manual profile edits and older drafts may have a username but no picture.
+  if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+  if(version!==generation)return null;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10500);
+  avatarRequest=controller;
+  try{
+    const url='/api/story?avatar='+encodeURIComponent(user)+(source?'&retry=1':'');
+    const response=await fetch(url,{signal:controller.signal});
+    if(!response.ok)return null;
+    const {avatar}=await response.json();
+    if(version!==generation)return null;
+    if(!avatar||avatar===source){missingPictures.add(state);return null}
+    const image=await load(avatar);
+    if(!image||version!==generation)return null;
+    state.avatar=avatar;persist();
+    return image;
+  }catch{return null}
+  finally{clearTimeout(timeout);if(avatarRequest===controller)avatarRequest=null}
+}
+async function loadMedia(avatarDelay=0){
+  avatarRequest?.abort();
+  $('photoStatus').textContent='';
   const version=++generation;
   media={};loading=true;setActions();schedule();
   const [poster,bg,avatar,...favs]=await Promise.all([
-    isFilm()?state.poster:'',isFilm()?state.bg:'',state.ty==='list'?'':state.avatar,
-    ...(isFilm()?[]:state.favorites)
-  ].map(load));
+    load(isFilm()?state.poster:''),load(isFilm()?state.bg:''),loadAvatar(version,avatarDelay),
+    ...(isFilm()?[]:state.favorites.map(load))
+  ]);
   if(version!==generation)return;
   media={poster,bg,avatar,favs};loading=false;setActions();schedule();
+  $('remove').hidden=!state.avatar;
+  $('photoStatus').textContent=state.ty==='profile'&&!avatar&&!state.avatarRemoved?
+    'No public picture loaded. Upload a photo or keep your initial.':'';
   if(isFilm()&&((state.poster&&!poster)||(state.bg&&!bg)))toast('Some artwork could not load. Choose another image under Artwork.');
 }
 function setActions(){
@@ -139,7 +171,8 @@ function setActions(){
 }
 function data(){
   const s=state;
-  return {type:s.ty,title:s.ti.trim()||'Untitled',user:s.us.trim().replace(/^@/,'')||'you',year:s.yr,dir:s.dr,date:s.dt,
+  const user=s.us.trim().replace(/^@+/,'')||'you';
+  return {type:s.ty,title:s.ty==='profile'?'@'+user:s.ti.trim()||'Untitled',user,year:s.yr,dir:s.dr,date:s.dt,
     rating:s.rating,liked:s.liked,review:s.rv.trim(),items:s.it.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,s.ty==='list'?10:4),
     label:(s.lbl||'Four favorites').toUpperCase(),stats:[[s.s1,'Films'],[s.s2,'This year'],[s.s3,'Lists']],
     poster:media.poster,bg:media.bg||media.poster,avatar:media.avatar,favs:media.favs||[]};
@@ -209,32 +242,76 @@ function schedule(){
   cancelAnimationFrame(drawId);drawId=requestAnimationFrame(render);
   clearTimeout(thumbTimer);thumbTimer=setTimeout(drawThumbs,180);
 }
+const rail=$('rail');
+let railTemplates,selectedTile;
+// Limit expensive poster renders to the visible strip plus one card on either side.
+const nearby=new Set();
+const thumbObserver=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+  for(const {target,isIntersecting} of entries){
+    if(isIntersecting&&rail.contains(target)){
+      nearby.add(target);
+      draw(target,target.dataset.style);
+    }else nearby.delete(target);
+  }
+},{root:rail,rootMargin:'0px 125px'});
 function drawThumbs(){
   if(pane!=='styles')return;
-  for(const el of $('rail').querySelectorAll('canvas'))draw(el,el.dataset.style);
+  for(const el of thumbObserver?nearby:rail.querySelectorAll('canvas'))draw(el,el.dataset.style);
+}
+function railEdges(){
+  const end=rail.scrollWidth-rail.clientWidth;
+  $('railControls').hidden=end<=1;
+  $('prev').disabled=rail.scrollLeft<=1;
+  $('next').disabled=rail.scrollLeft>=end-1;
+}
+function revealTile(smooth=false){
+  if(!rail.clientWidth||!selectedTile)return;
+  const left=selectedTile.offsetLeft-rail.scrollLeft;
+  if(left<6||left+selectedTile.offsetWidth>rail.clientWidth-6){
+    rail.scrollTo({left:selectedTile.offsetLeft-rail.firstElementChild.offsetLeft,
+      behavior:smooth&&!reducedMotion.matches?'smooth':'instant'});
+  }
+  railEdges();
 }
 function updateRail(){
-  const entries=Object.entries(templates()),key=[entries[0][0],page,all].join('/');
-  document.querySelector('.pages').hidden=entries.length<=4;
-  $('all').textContent=all?'Show fewer':'View all';
-  $('prev').hidden=$('next').hidden=all;
-  if(railKey!==key){
-    railKey=key;$('rail').replaceChildren();
-    for(const [k,title] of all?entries:entries.slice(page*4,page*4+4)){
+  const styles=templates();
+  if(railTemplates!==styles){
+    railTemplates=styles;selectedTile=null;
+    thumbObserver?.disconnect();nearby.clear();rail.replaceChildren();rail.scrollLeft=0;
+    for(const [k,title] of Object.entries(styles)){
       const b=document.createElement('button'),thumb=document.createElement('canvas');
-      b.className='tpl';b.dataset.style=k;
-      thumb.width=216;thumb.height=384;thumb.dataset.style=k;
-      b.append(thumb,title);b.onclick=()=>{if(k!==state.style)change({style:k})};
-      $('rail').append(b);
+      b.className='tpl';b.dataset.style=k;b.setAttribute('aria-label',title);
+      thumb.width=216;thumb.height=384;thumb.dataset.style=k;thumb.setAttribute('aria-hidden','true');
+      b.append(thumb,title);b.onclick=()=>{if(k!==state.style)change({style:k});else revealTile(true)};
+      rail.append(b);thumbObserver?.observe(thumb);
     }
-    drawThumbs();
+    if(!thumbObserver)drawThumbs();
   }
-  for(const b of $('rail').children)pressed(b,state.style===b.dataset.style);
+  if(selectedTile?.dataset.style===state.style)return;
+  const smooth=!!selectedTile;
+  for(const tile of rail.children){
+    const chosen=tile.dataset.style===state.style;
+    pressed(tile,chosen);
+    if(chosen)selectedTile=tile;
+  }
+  revealTile(smooth);
 }
-$('all').onclick=()=>{all=!all;ensureStyle();updateRail()};
-for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{
-  const pages=Math.ceil(Object.keys(templates()).length/4);
-  page=(page+delta+pages)%pages;updateRail();
+rail.onscroll=railEdges;
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>revealTile()).observe(rail);
+for(const [id,sign] of [['prev',-1],['next',1]])$(id).onclick=()=>{
+  const [first,second]=rail.children;
+  if(!second)return;
+  const step=second.offsetLeft-first.offsetLeft;
+  rail.scrollBy({left:sign*step*Math.max(1,Math.floor(rail.clientWidth/step)-1),
+    behavior:reducedMotion.matches?'instant':'smooth'});
+};
+rail.onkeydown=e=>{
+  const tiles=Array.from(rail.children),i=tiles.indexOf(e.target);
+  const index={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tiles.length-1}[e.key];
+  if(i<0||e.altKey||e.ctrlKey||e.metaKey||!Number.isInteger(index))return;
+  e.preventDefault();
+  const tile=tiles[index];
+  if(tile){tile.focus({preventScroll:true});tile.click()}
 };
 const dock=document.querySelector('nav');
 const tabs=Array.from(document.querySelectorAll('nav button'));
@@ -355,14 +432,15 @@ function refresh(){
   const film=isFilm(),profile=state.ty==='profile';
   $('undo').disabled=!recent.length;$('redo').disabled=!future.length;
   $('artFilm').hidden=!film;$('typeface').hidden=!film;$('items').hidden=film;
-  $('titleLabel').textContent=profile?'Display name':film?'Title':'List title';
+  $('ti').parentNode.hidden=profile;
+  $('titleLabel').textContent=film?'Title':'List title';
   $('templateTitle').textContent=profile?'Profile template':'Templates';
   $('itemsLabel').textContent=profile?'Favorite films (up to 4, one per line)':'Films (up to 10, one per line)';
   for(const k of ['yr','dr','dt'])$(k).parentNode.hidden=!film;
   for(const k of ['s1','s2','s3','lbl'])$(k).parentNode.hidden=!profile;
   $('feedback').hidden=!film||pane==='artwork';
   scrollPane.classList.toggle('writing',pane==='text'&&film);
-  $('textLabel').textContent=film?'Review':profile?'Text':'Films';
+  $('textLabel').textContent=film?'Review':'Films';
   $('listTip').hidden=state.ty!=='list';
   $('listTip').textContent=state.it.trim().split(/\n/).filter(t=>t.trim()).length>10
     ?'This story shows the first 10 films.'
@@ -391,8 +469,16 @@ function sync(){
 }
 for(const key of fields)$(key).addEventListener(key==='ty'?'change':'input',()=>{
   if(key==='ty'){
-    change({ty:$('ty').value,favorites:[]});loadMedia();
+    const patch={ty:$('ty').value,favorites:[]};
+    if(patch.ty==='profile'&&diaryUsername&&(!state.us||(state.url===sampleUrl&&state.us==='cinephile'))){
+      patch.us=diaryUsername;$('us').value=diaryUsername;
+    }
+    change(patch);loadMedia();
     if(!isFilm())findFavorites();
+  }else if(key==='us'&&state.ty==='profile'&&!state.avatar.startsWith('data:')){
+    missingPictures.delete(state);
+    change({us:$('us').value,avatar:'',avatarRemoved:false},key);
+    loadMedia(450);
   }else if(key==='it'&&!isFilm()){
     const before=coverTitles(),after=coverTitles($('it').value);
     if(before===after)return change({it:$('it').value},key);
@@ -443,7 +529,7 @@ function artwork(){
     });
   }
 }
-$('remove').onclick=()=>{change({avatar:''});loadMedia();artwork()};
+$('remove').onclick=()=>{change({avatar:'',avatarRemoved:true});loadMedia();artwork()};
 for(const [id,key,list] of [['po','poster','posters'],['bg','bg','backs'],['pa','avatar',null]]){
   $(id).onchange=async e=>{
     const file=e.target.files[0];if(!file)return;
@@ -458,6 +544,7 @@ for(const [id,key,list] of [['po','poster','posters'],['bg','bg','backs'],['pa',
       out.width=Math.max(1,Math.round(img.width*scale));out.height=Math.max(1,Math.round(img.height*scale));
       out.getContext('2d').drawImage(img,0,0,out.width,out.height);
       const value=out.toDataURL('image/jpeg',.92),patch={[key]:value};
+      if(key==='avatar')patch.avatarRemoved=false;
       if(list)patch[list]=[value,...state[list].filter(s=>!s.startsWith('data:'))];
       change(patch);loadMedia();artwork();
     }catch{toast('Could not read this image. Try a JPEG or PNG.')}
@@ -481,11 +568,12 @@ function applyImport(j,url){
     liked:!!j.liked,rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
     s1:j.stats?.films||'',s2:j.stats?.thisyear||'',s3:j.stats?.lists||'',lbl:j.label||'',avatar:j.avatar||'',
     posters:j.posters||[],backs:j.backdrops||[],favorites:j.posters4||[],style:state.style,color:state.color,font:state.font};
+  if(d.ty==='profile'&&!d.avatar)missingPictures.add(d);
   if(d.ty==='list')d.style='collection';
   if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style='diary';
   d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
   if(d.poster&&!d.posters.includes(d.poster))d.posters=[d.poster,...d.posters];
-  remember();state=d;all=false;ensureStyle();sync();selectPane('styles');persist();
+  remember();state=d;ensureStyle();sync();selectPane('styles');persist();
 }
 async function importLink(){
   const url=normalize($('u').value.trim());
@@ -529,14 +617,15 @@ function setMenu(open){
 $('export').onclick=()=>setMenu($('menu').hidden);
 document.addEventListener('click',e=>{if(!e.target.closest('.export'))setMenu(false)});
 document.addEventListener('keydown',e=>{
-  if($('welcome').open)return;
+  if($('welcome').open||$('installHelp').open)return;
   if(e.key==='Escape')setMenu(false);
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!e.target.matches('input,textarea,select')){
     e.preventDefault();$(e.shiftKey?'redo':'undo').click();
   }
 });
 function filename(ext){
-  return (state.ti.trim().replace(/[^\p{L}\p{N}]+/gu,'-').slice(0,70)||'premiere')+'-story'+(slides.length?'-'+(slide+1)+'-of-'+slides.length:'')+'.'+ext;
+  const name=state.ty==='profile'?data().user:state.ti.trim();
+  return (name.replace(/[^\p{L}\p{N}]+/gu,'-').slice(0,70)||'premiere')+'-story'+(slides.length?'-'+(slide+1)+'-of-'+slides.length:'')+'.'+ext;
 }
 function download(file){
   const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(file);

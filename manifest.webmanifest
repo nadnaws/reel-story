@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Premiere",
+  "short_name": "Premiere",
+  "description": "Turn Letterboxd reviews, films, lists and profiles into stories.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#131315",
+  "theme_color": "#131315",
+  "icons": [
+    { "src": "/assets/premiere-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/premiere-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/premiere-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

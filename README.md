@@ -2,9 +2,15 @@
 
 Make a 1080 × 1920 story from a public Letterboxd review, film, list or profile.
 
+## Add to Home Screen
+
+Open the HTTPS site and choose **Add to Home Screen** on the welcome screen, under your recent watches or in the editor footer. On Android, confirm the browser’s install prompt or follow the Chrome instructions. On iPhone and iPad, use Safari’s Share menu, choose **Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**.
+
+Launch Premiere from its icon for the standalone editor. You may need to enter your username again if the installed app has separate browser storage. The service worker saves only the public editor files for offline use. Letterboxd lookups, remote artwork and recent watches need a connection. The downloadable HTML preview links to the online version for installation.
+
 ## Recently watched
 
-Enter a public Letterboxd username once. Premiere remembers the handle in this browser and loads the latest four public diary entries each time you return. Tap a film to open its review and rating. **Other movie** opens the editor with the link field ready to paste. You can also skip setup.
+Enter a public Letterboxd username once. A short Premiere intro plays after the first successful lookup. Tap to skip it. Returning users and people with reduced motion enabled go straight to their recent films. Premiere remembers the handle in this browser and loads the latest four public diary entries each time you return. Tap a film to open its review and rating. **Other movie** opens the editor with the link field ready to paste. You can also skip setup.
 
 The history button beside the link field reopens the picker. Tap the username to switch or forget it. The saved username is independent of your story draft. No password or Letterboxd sign-in is needed. If browser storage is blocked, the username lasts only for the current page. The picker requests the public RSS feed through the app server and keeps individual rewatches separate.
 
@@ -12,14 +18,14 @@ The history button beside the link field reopens the picker. Tap the username to
 
 1. Copy the review link from Letterboxd and paste it into Premiere. Pasting starts the import. A film link has no personal review or rating.
 2. Check the text and stars under Review. Tap the left half of a star for a half point. Tap the same rating again to clear it.
-3. Pick a style. Diary breaks a long review into numbered stories. Use the arrows to preview each page and share them one at a time. Other styles can shorten or omit a review.
+3. Swipe left through Styles and tap a template. Score pairs your rating with the film’s artwork and a full-width review. Diary breaks a long review into numbered stories. Use the arrows to preview each page and share them one at a time. Other styles can shorten or omit a review.
 4. Tap **Share story** and select Instagram Stories if offered. Otherwise use **Export** to download a PNG or JPEG, then add it from your photo library. **Copy Letterboxd link** gives you the URL for Instagram’s link sticker. The app never posts automatically.
 
 Tap a section or slide across the floating bar and release to switch sections. With the bar focused, use the arrow keys, Home or End. The editor follows your device’s reduced motion preference. Visual effects stay out of the exported story.
 
 ## Profile and list stories
 
-Profiles use Editorial. Saved Top Four and Spotlight drafts open in Editorial with the same data.
+Profiles use Editorial, with a single bold username from Details and up to four posters in a grid. Premiere looks for the profile picture on the public profile and in the diary feed. You can also upload or remove a picture under Artwork. When no picture is available, Editorial shows the member’s initial. Saved Top Four and Spotlight drafts open in Editorial with the same data.
 
 List links open in Collection, which pairs up to four covers with a numbered selection of up to ten films. Use Films to reorder titles or add years in parentheses, such as Past Lives (2023). If no posters load, the design gives the titles more space. Ranked and Paper remain available under Styles.
 
@@ -33,6 +39,6 @@ The most recent draft, including resized uploads, stays in IndexedDB on the curr
 
 ## Tests
 
-Run `npm test` for API tests with fixtures. After `npm install`, use `npm run test:render` to exercise the 15 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
+Run `npm test` for API, app installation and offline fallback tests. After `npm install`, use `npm run test:render` to exercise the 15 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
 
 Premiere is independent of Letterboxd Limited. This product uses the TMDB API but is not endorsed or certified by TMDB.

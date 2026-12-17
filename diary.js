@@ -4,7 +4,26 @@
   const demo=typeof previewWatches!=='undefined';
   const key=demo?'premiere.preview.username':'premiere.letterboxd.username';
   const valid=user=>/^[a-z0-9_]{1,40}$/i.test(user);
-  let pending;
+  const shell=$('welcomeShell'),opening=$('opening');
+  let pending,introTimer;
+  function finishIntro(){
+    if(opening.hidden)return;
+    clearTimeout(introTimer);
+    opening.hidden=true;shell.hidden=false;
+    if(dialog.open){
+      reveal(shell,{opacity:0,transform:'translateY(6px)'},250);
+      $('welcomeTitle').focus({preventScroll:true});
+    }
+  }
+  function startIntro(){
+    shell.hidden=true;opening.hidden=false;
+    opening.focus({preventScroll:true});
+    introTimer=setTimeout(finishIntro,1450);
+  }
+  opening.onclick=finishIntro;
+  dialog.oncancel=event=>{
+    if(!opening.hidden){event.preventDefault();finishIntro()}
+  };
   function setUser(user){
     diaryUsername=user;
     const label=user?'Recently watched by @'+user:'Recently watched';
@@ -39,12 +58,11 @@
     }
     status();list.replaceChildren();
     dialog.scrollTop=0;
-    if(dialog.open)$('welcomeTitle').focus({preventScroll:true});
+    if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
-  function open(intro=false){
+  function open(){
     setMenu(false);
     screen(!!diaryUsername);
-    dialog.classList.toggle('intro',intro&&!diaryUsername);
     dialog.showModal();
     if(diaryUsername)lookup(diaryUsername);
   }
@@ -92,7 +110,7 @@
       state.posters=[...new Set([state.poster,film.poster,...(film.posters||[])].filter(Boolean))];
       state.backs=film.backdrops||[];
       state.poster=film.poster||state.poster;state.bg=state.backs[0]||'';
-      state.avatar=film.avatar||'';
+      if(!state.avatarRemoved&&!state.avatar)state.avatar=film.avatar||'';
       if(!state.dr&&film.director)$('dr').value=state.dr=film.director;
       loadMedia();persist();
       if(pane==='artwork')artwork();
@@ -116,8 +134,9 @@
         if(!Array.isArray(data.entries))throw Error('Invalid diary');
         entries=data.entries;
       }
+      // Prepare the four covers behind the intro only on first setup.
+      if(!diaryUsername&&!reducedMotion.matches&&dialog.open)startIntro();
       setUser(user);
-      dialog.classList.remove('intro');
       screen(true);
       const messages=[];
       try{localStorage.setItem(key,user)}catch{messages.push('Browser storage is unavailable. This username will only last until you leave.')}
@@ -133,7 +152,6 @@
       if(pending===task){pending=null;busy(false)}
     }
   }
-  input.onfocus=()=>dialog.classList.remove('intro');
   $('usernameForm').onsubmit=e=>{
     e.preventDefault();
     const user=input.value.trim().replace(/^@/,'').replace(/^(?:https?:\/\/)?(?:www\.)?letterboxd\.com\//i,'').replace(/\/$/,'');
@@ -156,12 +174,12 @@
       cancelImport();$('u').value='';$('u').focus();
     }
   };
-  dialog.onclose=()=>{if(dialog.open)return;cancel();dialog.classList.remove('intro');list.replaceChildren()};
+  dialog.onclose=()=>{if(dialog.open)return;cancel();finishIntro();list.replaceChildren()};
   $('recentBtn').onclick=()=>open();
   try{
     const saved=localStorage.getItem(key);
     if(saved&&valid(saved))setUser(saved);
   }catch{/* Keep manual entry available without persistent storage. */}
   if(demo)$('rememberNote').textContent='Offline preview · Enter @cinephile to try four sample films. Your username is saved in this browser.';
-  if(!demo||location.hash!=='#list')open(true);
+  if(!demo||location.hash!=='#list')open();
 })();
