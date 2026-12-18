@@ -143,7 +143,8 @@ p:empty{display:none}
 #fonts{gap:10px;margin-top:11px}
 #fonts button{flex:1;border:1px solid #35353b;height:44px;color:#bfbfc6}
 #fonts button[aria-pressed=true]{color:var(--warm);border-color:currentColor}
-#fonts button:first-child{font:18px Georgia,serif}
+#fonts button[data-f="hand"]{font:17px "Bradley Hand","Segoe Print","Comic Sans MS",cursive}
+#fonts button[data-f="serif"]{font:18px Georgia,serif}
 #fonts button:last-child{font:14px monospace}
 .upload{font-size:12px;gap:6px;position:relative;padding:0 11px;height:33px;overflow:hidden}
 .upload svg{width:15px}

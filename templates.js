@@ -204,49 +204,238 @@ function byline(c,D,x,yAv,ink,sz,left){var lab=D.rewatch?'Rewatched by ':D.type=
  if(D.avatar){var ax=left?x+r:x;c.save();c.beginPath();c.arc(ax,yAv,r,0,7);c.clip();cover(c,D.avatar,ax-r,yAv-r,2*r,2*r);c.restore()}
  c.fillStyle=ink;c.font='400 '+sz+'px '+IN;c.fillText(lab,x0,ty);c.font='700 '+sz+'px '+IN;c.fillText(user,x0+w1,ty)}
 function fit(c,t,fam,st,sizes,mw,maxL){for(var i=0;i<sizes.length;i++){c.font=st+' '+sizes[i]+'px '+fam;if(lines(c,t,mw).length<=maxL)return sizes[i]}return sizes[sizes.length-1]}
-function fitBox(c,t,fam,st,sizes,mw,top,bottom,k){var s,lh,n;for(var i=0;i<sizes.length;i++){s=sizes[i];lh=s*k;n=Math.max(1,Math.floor((bottom-top)/lh)+1);c.font=st+' '+s+'px '+fam;if(lines(c,t,mw).length<=n)break}return{s:s,lh:lh,n:n}}
+function fitBox(c,t,fam,st,sizes,mw,top,bottom,k){
+  let s,lh,n,rows;
+  for(s of sizes){
+    lh=s*k;n=Math.max(1,Math.floor((bottom-top)/lh)+1);
+    c.font=st+' '+s+'px '+fam;
+    rows=lines(c,t,mw);
+    if(rows.length<=n)break;
+  }
+  return {s,lh,n,rows:rows.slice(0,n)};
+}
 function sub(D){return [D.dir,D.year].filter(Boolean).join(', ')}
 function oneLine(c,t,mw){if(c.measureText(t).width<=mw)return t;while(t.length>1&&c.measureText(t+'…').width>mw)t=t.slice(0,-1);return t.replace(/\s+$/,'')+'…'}
 function titleLine(c,D,y,sizes,col){var s=fit(c,D.title,IN,'700',sizes,960,1);c.font='700 '+s+'px '+IN;c.fillStyle=col;c.textAlign='center';c.fillText(oneLine(c,D.title,960),W/2,y)}
 function subLine(c,D,y,size,col){c.font='400 '+size+'px '+IN;c.fillStyle=col;c.textAlign='center';c.fillText(oneLine(c,sub(D),960),W/2,y)}
-// Measure the same space for pagination and drawing, including wrapped titles.
-function diaryReviewBox(c,D){
-  c.font='700 78px '+NS;
-  const titleBottom=690+(lines(c,D.title,914).length>1?88:0);
-  const start=titleBottom+(D.rating||D.liked||D.rewatch?287:168);
-  return {start,bottom:1530,width:914,spacing:1.3,sizes:RV.sz([68,60,52,46,40])};
+// Diary and Vertical are paper prints, with their own integrated Letterboxd credit.
+function printDots(c,x,y,r){
+  ['#ff8000','#00e054','#40bcf4'].forEach((color,i)=>{
+    c.fillStyle=color;c.beginPath();c.arc(x+r+i*r*1.24,y,r,0,Math.PI*2);c.fill();
+  });
 }
-X.diary=function(c,D){var M=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'],d=/^\d{4}-\d{2}-\d{2}$/.test(D.date)?D.date.split('-'):null,ink='#26221e',mu='#8c8377';
- c.fillStyle='#f2ede3';c.fillRect(0,0,W,H);c.textAlign='left';
- if(d){c.fillStyle=ink;c.font='700 250px '+NS;c.fillText(String(+d[2]),83,395);c.fillStyle=mu;c.font='600 34px '+IN;c.fillText(M[+d[1]-1]+' '+d[0],83,482)}
- posterBox(c,D,777,172,220,330,8,40);
- c.fillStyle='#d2cbbf';c.fillRect(83,552,914,2);
- const {start,bottom,width,spacing,sizes}=diaryReviewBox(c,D);
- c.textAlign='left';c.fillStyle=ink;
- const y=para(c,D.title,83,690,width,88,2);
- c.fillStyle=mu;c.font='italic 400 42px '+NS;c.fillText(D.year,83,y+58);
- if(D.rating||D.liked||D.rewatch)starRow(c,D,83,y+130,24,'left');
- if(D.review){
-   const f=D.split||fitBox(c,D.review,RV.fam,RV.st('400'),sizes,width,start,bottom,spacing);
-   c.fillStyle=ink;c.font=RV.st('400')+' '+f.s+'px '+RV.fam;
-   if(D.split){
-     f.rows.forEach((row,i)=>c.fillText(row,83,start+i*f.lh));
-     c.textAlign='right';c.fillStyle=mu;c.font='600 30px '+IN;
-     c.fillText(f.index+'  /  '+f.total,997,1704);
-   }else para(c,D.review,83,start,width,f.lh,f.n);
- }
- byline(c,D,83,1632,ink,28,true)};
-X.vertical=function(c,D){c.fillStyle='#f5f1ea';c.fillRect(0,0,W,H);posterBox(c,D,160,287,777,1165,0,0);
- const r=17,icons=ratingWidth(D,r),available=1165-(icons?icons+32:0);
- c.save();c.translate(100,287);c.rotate(Math.PI/2);
- c.textAlign='left';c.fillStyle='#1d1b19';c.font='700 34px '+IN;
- const title=oneLine(c,D.title,Math.min(560,available*.6)),offset=c.measureText(title).width+18;
- c.fillText(title,0,0);c.font='400 34px '+IN;
- const meta=[sub(D),'by '+D.user].filter(Boolean).join(' · ');
- c.fillText(oneLine(c,meta,available-offset),offset,0);
- if(icons)starRow(c,D,1165-icons,-11,r,'left');
- c.restore();
- if(D.review){c.textAlign='left';var f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),RV.sz([46,42,38,34]),777,1546,1770,1.38);c.fillStyle='#1d1b19';c.font=RV.st('italic 400')+' '+f.s+'px '+RV.fam;para(c,D.review,160,1546,777,f.lh,f.n)}};
+// Fit the ink (including its side bearings) rather than stretching the whole
+// line box. This keeps the rotated title inside its column on mobile fonts.
+function printLabel(c,text,x,y,width,height){
+  if(!text)return;
+  const m=c.measureText(text),w=m.actualBoundingBoxLeft+m.actualBoundingBoxRight;
+  const h=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+  if(!(w>0&&h>0))return;
+  c.save();c.translate(x,y);c.scale(width/w,height/h);
+  c.textAlign='left';c.fillText(text,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent);c.restore();
+}
+
+let paperGrain;
+function diaryPaper(c){
+  const page=c.createLinearGradient(0,0,850,1610);
+  page.addColorStop(0,'#ede6d8');page.addColorStop(.35,'#f7f2e7');page.addColorStop(1,'#f5efe2');
+  c.fillStyle=page;c.fillRect(0,0,W,H);
+  const fold=c.createLinearGradient(0,0,155,0);
+  fold.addColorStop(0,'#6a51334a');fold.addColorStop(.28,'#846e4b12');
+  fold.addColorStop(.55,'#ffffff44');fold.addColorStop(1,'#ffffff00');
+  c.fillStyle=fold;c.fillRect(0,0,155,H);
+  c.fillStyle='#3d271310';
+  for(let x=10;x<=25;x+=5)c.fillRect(x,0,1.2,H);
+  // Generate a small deterministic tile once, including for rail thumbnails.
+  if(!paperGrain){
+    paperGrain=document.createElement('canvas');
+    paperGrain.width=paperGrain.height=192;
+    const p=paperGrain.getContext('2d'),tile=p.createImageData(192,192);
+    let seed=18;
+    for(let i=0;i<tile.data.length;i+=4){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const value=(seed>>>24)-128;
+      tile.data[i]=tile.data[i+1]=tile.data[i+2]=value>0?255:40;
+      tile.data[i+3]=Math.abs(value)*.075;
+    }
+    p.putImageData(tile,0,0);
+  }
+  c.fillStyle=c.createPattern(paperGrain,'repeat');c.fillRect(0,0,W,H);
+
+  const scale=c.canvas.width/W;
+  c.save();c.translate(142,-12);c.rotate(.008);
+  c.beginPath();c.moveTo(0,0);c.lineTo(79,0);c.lineTo(79,189);
+  c.lineTo(40,155);c.lineTo(0,189);c.closePath();
+  const silk=c.createLinearGradient(0,0,79,0);
+  silk.addColorStop(0,'#a3321b');silk.addColorStop(.35,'#de4c2b');silk.addColorStop(1,'#aa3019');
+  c.shadowColor='#37230e54';c.shadowBlur=8*scale;c.shadowOffsetX=4*scale;c.shadowOffsetY=5*scale;
+  c.fillStyle=silk;c.fill();c.clip();c.shadowColor='transparent';
+  c.beginPath();
+  for(let y=0;y<206;y+=2.3){c.moveTo(0,y);c.lineTo(80,y-14)}
+  c.strokeStyle='#45140232';c.lineWidth=.85;c.stroke();
+  c.restore();
+}
+function diaryPrint(c,D){
+  const scale=c.canvas.width/W;
+  c.save();c.translate(796,503);c.rotate(.091);
+  c.fillStyle='#fffef6';
+  for(const [color,blur,x,y] of [['#4129164a',25,7,17],['#2d150c4a',5,1,3]]){
+    c.shadowColor=color;c.shadowBlur=blur*scale;c.shadowOffsetX=x*scale;c.shadowOffsetY=y*scale;
+    c.fillRect(-181,-265.5,362,531);
+  }
+  c.shadowColor='transparent';
+  posterBox(c,D,-169,-253.5,338,507,0,0);
+  c.translate(-4,-261.5);c.rotate(-.21);
+  c.beginPath();c.moveTo(-114,-35);
+  for(let j=0;j<=28;j++)c.lineTo(114+(j*7%5),-35+j*2.5);
+  for(let j=28;j>=0;j--)c.lineTo(-114-(j*3%5),-35+j*2.5);
+  c.closePath();c.fillStyle='rgba(222,201,158,.8)';c.fill();
+  c.clip();c.globalAlpha=.7;c.fillStyle=c.createPattern(paperGrain,'repeat');c.fillRect(-120,-35,240,70);
+  c.restore();
+}
+function diaryDate(c,value){
+  const day=new Date(value+'T00:00:00Z');
+  c.fillStyle='#27251f';c.textAlign='left';
+  if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==value){
+    c.font='124px '+NS;c.fillText('Film',115,464);c.fillText('diary',115,594);
+    return;
+  }
+  const date=day.getUTCDate(),weekday=(day.getUTCDay()+6)%7;
+  const month=day.toLocaleDateString('en-US',{month:'long',timeZone:'UTC'});
+  const label=day.toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}).toUpperCase();
+  c.font='303px Baskerville,Georgia,serif';
+  printLabel(c,String(date),117,268,date<10?144:266,202);
+  c.font='89px Baskerville,Georgia,serif';c.fillText(month,116,581,449);
+  c.fillStyle='#766c5e';c.font='500 28px '+IN;
+  c.save();c.letterSpacing='3.4px';c.fillText(label+'   /   '+day.getUTCFullYear(),122,642,437);c.restore();
+  // Work in UTC so crossing a month or a daylight-saving boundary cannot move the circle.
+  c.textAlign='center';
+  for(let i=0;i<7;i++){
+    const x=139+i*63,number=new Date(day.getTime()+(i-weekday)*86400000).getUTCDate();
+    c.font='500 20px '+IN;c.fillStyle='#766c5e';c.fillText('MTWTFSS'[i],x,731);
+    c.font=(i===weekday?'700':'400')+' 29px '+IN;
+    if(i===weekday)c.fillStyle='#cc4027';
+    c.fillText(String(number),x,777);
+  }
+  c.save();c.translate(139+weekday*63,764);c.beginPath();
+  c.moveTo(22,-28);c.bezierCurveTo(4,-31,-28,-23,-28,0);
+  c.bezierCurveTo(-28,30,25,37,30,0);c.bezierCurveTo(34,-25,5,-34,-14,-23);
+  c.strokeStyle='#cd4026db';c.lineWidth=4.3;c.lineCap='round';c.stroke();c.restore();
+}
+
+// Pagination and drawing must agree on the number of title and review lines.
+function diaryReviewBox(c,D){
+  let size=fit(c,D.title,NS,'400',[135,116,98,90],880,1);
+  if(size===90)size=fit(c,D.title,NS,'400',[90,82,74,65,56,48],880,2);
+  c.font=size+'px '+NS;
+  const titles=lines(c,D.title,880);
+  if(titles.length>2)titles.splice(1,titles.length-1,oneLine(c,titles[1]+'…',880));
+  const extra=titles.length===2?56:0;
+  const start=1182+extra+(ratingWidth(D,24)?90:0);
+  return {titles,size,extra,start,bottom:1560,width:857,spacing:1.32,sizes:RV.sz([72,64,56,50,44,40])};
+}
+function diaryNotes(c,D,box){
+  const {width,start,bottom,spacing,sizes}=box;
+  const f=D.split||fitBox(c,D.review,RV.fam,'400',sizes,width,start,bottom,spacing);
+  const short=f.rows.length<=3&&!D.split;
+  const lh=short?Math.min(132,(bottom-start)/2):f.lh;
+  c.font='400 '+f.s+'px '+RV.fam;c.textAlign='left';
+  for(let i=0;start+i*lh<=bottom+.01;i++){
+    const y=start+i*lh;
+    c.fillStyle='#99a6a875';c.fillRect(113,y+f.s*.28,879,1.8);
+    if(!f.rows[i])continue;
+    c.fillStyle='#213a58';c.fillText(f.rows[i],121,y);
+  }
+  if(short&&D.review&&RV.fam===RVF.hand.fam){
+    const last=f.rows.at(-1),w=c.measureText(last).width;
+    if(w<175)return;
+    const x=121+w,y=start+(f.rows.length-1)*lh+f.s*.37;
+    c.beginPath();c.moveTo(x-158,y);c.quadraticCurveTo(x-80,y-11,x-7,y-8);
+    c.moveTo(x-88,y+4);c.lineTo(x-18,y-2);
+    c.lineWidth=3;c.lineCap='round';c.strokeStyle='#213a58d0';c.stroke();
+  }
+}
+X.diary=function(c,D){
+  const ink='#27251f',muted='#766c5e';
+  c.save();diaryPaper(c);diaryDate(c,D.date);diaryPrint(c,D);
+  c.fillStyle='#92887882';c.fillRect(115,855,880,1.7);
+  const box=diaryReviewBox(c,D),{titles,size,extra}=box;
+  c.fillStyle=ink;c.textAlign='left';
+  c.font=size+'px '+NS;c.letterSpacing=(-.036*size)+'px';
+  titles.forEach((row,i)=>c.fillText(row,110,1021+extra-(titles.length-1-i)*size,880));
+  c.letterSpacing='0px';
+  const icons=ratingWidth(D,24),metaY=1107+extra-(icons?0:29);
+  const available=875-icons-(icons?30:0);
+  const text=sub(D),suffix=D.dir&&D.year?', '+D.year:'';
+  const metaSize=fit(c,text,NS,'italic 400',[46,42,38,34],available,1);
+  c.font='italic 400 '+metaSize+'px '+NS;c.fillStyle=muted;
+  const credit=suffix?oneLine(c,D.dir,available-c.measureText(suffix).width)+suffix:text;
+  c.fillText(oneLine(c,credit,available),117,metaY);
+  starRow(c,D,994-icons,metaY-17,24,'left');
+  diaryNotes(c,D,box);
+  printDots(c,116,1652,13.65);
+  c.fillStyle=ink;c.font='700 32px '+IN;
+  const handle=oneLine(c,'@'+D.user,D.split?378:552);
+  c.fillText(handle,196,1662);
+  const after=196+c.measureText(handle).width+14;
+  c.font='400 32px '+IN;c.fillText('on Letterboxd',after,1662);
+  if(D.split){
+    c.textAlign='right';c.font='600 30px '+IN;c.fillStyle=muted;
+    c.fillText(D.split.index+'  /  '+D.split.total,993,1662);
+  }
+  c.restore();
+};
+
+function verticalTitle(c,title,x,y,length){
+  c.save();c.translate(x,y+length);c.rotate(-Math.PI/2);
+  c.font='700 188px "DIN Condensed","Arial Narrow",'+IN;
+  const text=title.toUpperCase(),measure=c.measureText(text);
+  const ratio=measure.width/(measure.actualBoundingBoxAscent+measure.actualBoundingBoxDescent||140);
+  // Long titles use two lines along the spine, preserving the poster's aspect ratio.
+  let rows=[text];
+  if(ratio>13){
+    const parts=lines(c,text,measure.width*.58);
+    if(parts.length===2)rows=parts;
+  }
+  const height=rows.length===2?61:130;
+  rows.forEach((row,i)=>{
+    const natural=c.measureText(row).width;
+    const width=Math.min(length,natural*height/140*1.75);
+    printLabel(c,row,(length-width)/2,i*69,width,height);
+  });
+  c.restore();
+}
+X.vertical=function(c,D){
+  const ink='#1a1c19',left=120,right=960,x=280,w=right-x,h=w*1.5;
+  const y=D.review?335:430;
+  c.save();c.fillStyle='#f6f3ec';c.fillRect(0,0,W,H);
+  printDots(c,left+2,y-55,18.5);
+  c.fillStyle=ink;
+  verticalTitle(c,D.title,left,y,h);
+  posterBox(c,D,x,y,w,h,0,0);
+  c.font='500 41px '+IN;c.textAlign='right';
+  const year=oneLine(c,String(D.year||''),134);
+  c.fillText(year,right,y-40);
+  const creditWidth=w-(year?c.measureText(year).width+26:0);
+  c.textAlign='left';c.fillText(oneLine(c,D.dir||'',creditWidth),x,y-40);
+  const ratingY=y+h+66,icons=ratingWidth(D,19);
+  starRow(c,D,x,ratingY,19,'left');
+  c.fillStyle=ink;c.textAlign='right';c.font='500 35px '+IN;
+  c.fillText(oneLine(c,'@'+D.user,w-icons-24),right,ratingY+12);
+  if(D.review){
+    c.fillRect(x,ratingY+50,w,2);
+    const start=ratingY+120;
+    const f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),RV.sz([46,42,38,34]),w,start,1720,1.38);
+    c.font=RV.st('italic 400')+' '+f.s+'px '+RV.fam;c.textAlign='left';
+    const pair=f.rows.length===2&&!D.review.includes('\n')&&balancedPair(c,D.review.split(/\s+/),w,true);
+    if(pair)pair.forEach((line,i)=>c.fillText(line,x,start+i*f.lh));
+    else para(c,D.review,x,start,w,f.lh,f.n);
+    const cap=c.measureText('H').actualBoundingBoxAscent||f.s*.74;
+    c.font='100px Georgia,serif';c.fillStyle='#e45732';
+    printLabel(c,'“',left,start-cap,cap*1.22,cap);
+  }
+  c.restore();
+};
 X.quote=function(c,D){bgImage(c,D,0,0,W,H);c.fillStyle='rgba(0,0,0,.2)';c.fillRect(0,0,W,H);fade(c,640,1560,'0,0,0',0,.93);c.textAlign='center';
  if(D.review){var s=fit(c,D.review,RV.fam,RV.st('400'),RV.sz([88,76,64,54]),900,5),lh=s*1.32,n=Math.min(5,lines(c,D.review,900).length);c.fillStyle='#f6f3ee';c.font=RV.st('400')+' '+s+'px '+RV.fam;c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=22;para(c,D.review,W/2,1265-(n-1)*lh,900,lh,5);c.shadowColor='transparent';c.shadowBlur=0}
  starRow(c,D,W/2,1385,28,'center');titleLine(c,D,1502,[54,46,40],'#fff');subLine(c,D,1568,42,'rgba(255,255,255,.88)');
@@ -277,6 +466,19 @@ function cardReviewBox(){
 }
 // Fit a short reaction on one line, or balance the two lines around the center.
 // Let the normal review renderer handle longer posts and intentional line breaks.
+function balancedPair(c,words,width,preferPause=false){
+  let rows,delta=Infinity;
+  for(let i=1;i<words.length;i++){
+    const a=words.slice(0,i).join(' '),b=words.slice(i).join(' ');
+    const left=c.measureText(a).width,right=c.measureText(b).width;
+    if(left>width)break;
+    if(preferPause&&right<=width&&Math.min(left,right)>width*.45&&/[,.!?…]$/.test(a))return [a,b];
+    if(right<=width&&Math.abs(left-right)<delta){
+      delta=Math.abs(left-right);rows=[a,b];
+    }
+  }
+  return rows;
+}
 function cardQuote(c,text,width){
   if(text.includes('\n'))return;
   const quote=/^["“«「]/.test(text)?text:'“'+text+'”';
@@ -289,15 +491,7 @@ function cardQuote(c,text,width){
   if(words.length<2||c.measureText(quote).width>width*2+sizes[2])return;
   for(const size of sizes){
     c.font=RV.st('italic 400')+' '+size+'px '+RV.fam;
-    let rows,delta=Infinity;
-    for(let i=1;i<words.length;i++){
-      const a=words.slice(0,i).join(' '),b=words.slice(i).join(' ');
-      const left=c.measureText(a).width,right=c.measureText(b).width;
-      if(left>width)break;
-      if(right<=width&&Math.abs(left-right)<delta){
-        delta=Math.abs(left-right);rows=[a,b];
-      }
-    }
+    const rows=balancedPair(c,words,width);
     if(rows)return {rows,lh:size*1.2};
   }
 }
@@ -308,7 +502,7 @@ X.cardreview=function(c,D){
   if(!layout){
     const f=D.split||fitBox(c,D.review,RV.fam,RV.st('400'),sizes,width,start,bottom,spacing);
     c.font=RV.st('400')+' '+f.s+'px '+RV.fam;
-    layout={rows:f.rows||lines(c,D.review,width).slice(0,f.n),lh:f.lh};
+    layout={rows:f.rows,lh:f.lh};
   }
   const {rows,lh}=layout,reviewFont=c.font;
   // Reserve room for the story header and reply bar on the 1080 x 1920 export.
@@ -575,9 +769,9 @@ X.sticker=function(c,D){bgImage(c,D,0,0,W,H);c.fillStyle='rgba(0,0,0,.32)';c.fil
 function lbx(c,x,y,col,sz,al){var r=sz*.4,sp=r*1.15,gap=sz*.4;c.font='500 '+sz+'px '+IN;var tw=c.measureText('on Letterboxd').width,mw=2*r+2*sp,tot=mw+gap+tw,x0=al==='center'?x-tot/2:(al==='right'?x-tot:x),cy=y-sz*.32;
  [['#ff8000',0],['#00e054',1],['#40bcf4',2]].forEach(function(o){c.fillStyle=o[0];c.beginPath();c.arc(x0+r+o[1]*sp,cy,r,0,7);c.fill()});
  c.textAlign='left';c.fillStyle=col;c.fillText('on Letterboxd',x0+mw+gap,y)}
-var LB={diary:[83,1749,'left','#8c8377'],vertical:[160,1850,'left','#8c8377'],quote:[540,1767,'center','rgba(255,255,255,.62)'],card:[540,1565,'center','rgba(255,255,255,.62)'],backdrop:[540,1800,'center','rgba(255,255,255,.62)'],backdrop2:[540,1797,'center','rgba(255,255,255,.62)'],ticket:[180,1287,'left','#7d7364'],poster:[997,181,'right','rgba(255,255,255,.7)'],duotone:[540,1687,'center','rgba(255,255,255,.62)'],editorial:[540,1763,'center','#776e63']};
+var LB={quote:[540,1767,'center','rgba(255,255,255,.62)'],card:[540,1565,'center','rgba(255,255,255,.62)'],backdrop:[540,1800,'center','rgba(255,255,255,.62)'],backdrop2:[540,1797,'center','rgba(255,255,255,.62)'],ticket:[180,1287,'left','#7d7364'],poster:[997,181,'right','rgba(255,255,255,.7)'],duotone:[540,1687,'center','rgba(255,255,255,.62)'],editorial:[540,1763,'center','#776e63']};
 Object.keys(LB).forEach(function(k){var f=X[k],o=LB[k];X[k]=function(c,D){f(c,D);c.save();c.shadowColor='transparent';lbx(c,o[0],o[1],o[3],24,o[2]);c.restore()}});
-var RVF={serif:{fam:NS,k:1,it:1},sans:{fam:IN,k:.9,it:0},mono:{fam:MO,k:.74,it:0}},RV={fam:NS,st:function(s){return s},sz:function(a){return a}};
+var RVF={hand:{fam:'"Bradley Hand","Segoe Print","Comic Sans MS",cursive',k:1,it:0},serif:{fam:NS,k:1,it:1},sans:{fam:IN,k:.9,it:0},mono:{fam:MO,k:.74,it:0}},RV={fam:NS,st:function(s){return s},sz:function(a){return a}};
 function setRV(k){var f=RVF[k];RV.fam=f.fam;RV.st=function(s){return f.it?s:s.replace('italic ','')};RV.sz=function(a){return a.map(function(x){return Math.round(x*f.k)})}}
 
 // Collection follows Editorial's paper, typography, margins and poster treatment.

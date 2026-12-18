@@ -26,6 +26,9 @@ for(const id of ['starControl','heartControl']){
   elements[id].width=id==='starControl'?620:80;
   elements[id].height=id==='starControl'?124:80;
 }
+for(const [,f] of html.matchAll(/<button data-f="(\w+)"/g)){
+  const button=element();button.dataset.f=f;elements.fonts.append(button);
+}
 elements.cropView=element('canvas');elements.cropView.width=540;elements.cropView.height=960;
 elements.largeCanvas=element('canvas');elements.largeCanvas.width=1080;elements.largeCanvas.height=1920;
 elements.out=element('canvas');elements.out.width=1080;elements.out.height=1920;
@@ -298,6 +301,32 @@ const run=source=>vm.runInContext(source,ctx);
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
   assert.equal(i,17);
+  // A watch in the first week of January crosses a calendar year on the diary.
+  {
+    const pen=elements.out.getContext('2d'),fill=pen.fillText,labels=[];
+    pen.fillText=function(text,x,y,...args){
+      labels.push({text,x,y,font:this.font});return fill.call(this,text,x,y,...args);
+    };
+    run("state={...sample(),dt:'2026-01-01'};refresh();render()");
+    assert.deepEqual(labels.filter(t=>t.y===777).slice(-7).map(t=>t.text),['29','30','31','1','2','3','4']);
+    assert(labels.some(t=>t.text.includes('Some people')&&t.font.includes('Bradley Hand')));
+    const hand=elements.fonts.children.find(b=>b.dataset.f==='hand');
+    assert.equal(hand['aria-pressed'],'true');
+    elements.fonts.children.find(b=>b.dataset.f==='mono').click();
+    assert.equal(run('state.diaryFont'),'mono');
+    run("change({style:'vertical'})");labels.length=0;run('render()');
+    assert(hand.hidden);
+    assert.equal(run('state.font'),'serif');
+    const review=labels.find(t=>t.text.startsWith('Some people'));
+    assert(review.font.includes('italic 400 46px')&&review.font.includes('Newsreader'));
+    assert(labels.some(t=>t.text==='“'));
+    assert(labels.some(t=>t.text==='2023'&&t.x===960));
+    run("state.rv='';state.ti='Up'");labels.length=0;run("render()");
+    assert(!labels.some(t=>t.text==='“'));
+    run("change({style:'diary'})");assert(!hand.hidden);
+    assert.equal(run('state.diaryFont'),'mono');
+    pen.fillText=fill;
+  }
   // The original Poster card ignores review text.
   run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.'};render()");
   const classic=elements.out.toBuffer('image/png');
@@ -413,9 +442,9 @@ const run=source=>vm.runInContext(source,ctx);
   assert(run('slides[0].n')<firstPageCapacity);
   run("state.liked=false;state.rating=0;render()");
   assert(run('slides[0].n')>firstPageCapacity);
-  for(const font of ['serif','sans','mono']){
+  for(const font of ['hand','serif','sans','mono']){
     ctx.font=font;
-    run("state.font=font;render()");
+    run("state.diaryFont=font;render()");
     assert(run("slides.every(page=>page.rows.length<=page.n)"));
     assert.equal(run("slides.flatMap(x=>x.rows).join(' ')"),run('state.rv.trim()'));
     run("showSlide(slides.length-1);render()");
@@ -484,7 +513,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.welcome.open&&!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotTitle.textContent,'What’s Premiere?');
   assert.equal(el.spotSteps.children.length,3);assert.equal(el.storyFan.children.length,3);
-  assert.equal(saved.get(featureKey),'1');assert.equal(calls.length,0);
+  assert.equal(saved.get(featureKey),'2');assert.equal(calls.length,0);
   el.spotNext.click();assert.equal(el.spotlight.dataset.page,'1');
   el.spotBack.click();assert.equal(el.spotlight.dataset.page,'0');
   const swipeGuide=(dx,dy)=>{
@@ -534,15 +563,15 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.spotlight.hidden&&returnTimer);assert(!saved.has(featureKey));
   returnTimer();assert(!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotNews.children.length,3);assert.equal(el.spotTitle.textContent,'What’s new');
-  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'1');
+  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'2');
   el.spotNext.click();assert(el.spotlight.hidden&&!el.welcomeShell.hidden);
   assert.equal(el.watchList.children.length,4);
   el.welcome.close();relaunch();returnTimer();await settle();
   assert(el.spotlight.hidden,'same edition is silent');el.welcome.close();
-  const nextEdition=diary.replace('const edition=1;', 'const edition=2;');
+  const nextEdition=diary.replace('const edition=2;', 'const edition=3;');
   motion.matches=true;run(nextEdition);await settle();
   assert(!el.spotlight.hidden&&el.returnIntro.hidden&&el.welcomeShell.hidden);
-  assert.equal(saved.get(featureKey),'2');
+  assert.equal(saved.get(featureKey),'3');
   let dismissed=false;
   el.welcome.oncancel({preventDefault(){dismissed=true}});
   assert(dismissed&&el.spotlight.hidden&&!el.welcomeShell.hidden&&el.welcome.open);
