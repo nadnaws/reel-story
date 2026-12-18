@@ -104,9 +104,22 @@ async function tmdb(title, year, id) {
   ]);
   const B = 'https://image.tmdb.org/t/p/';
   const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
-  const main = f.poster_path ? B + 'w780' + f.poster_path : '';
-  const posters = [main].concat((im.posters || []).map(x => B + 'w780' + x.file_path)).filter((u, i, arr) => u && arr.indexOf(u) === i).slice(0, 200);
-  return { status: 'ok', director, year: (f.release_date || '').slice(0,4), poster: main || posters[0], posters, backdrops: (im.backdrops || []).slice(0, 30).map(b => B + 'w1280' + b.file_path) };
+  const url=path=>B+'original'+path;
+  const photos=(im.posters||[]).filter(x=>x.file_path);
+  const stills=(im.backdrops||[]).filter(x=>x.file_path);
+  const posters=[...new Set([f.poster_path,...photos.map(x=>x.file_path)].filter(Boolean))].slice(0,200).map(url);
+  // Rank by usable pixels after a 9:16 crop, preserving TMDB order once
+  // the image fills the export. Language-neutral posters are candidates
+  // for text-free backgrounds, never a replacement for the movie poster.
+  const pixels=x=>Math.min(1920,x.height||0,(x.width||0)*16/9);
+  const ranked=(images,limit)=>[...new Set(images.sort((a,b)=>pixels(b)-pixels(a))
+    .map(x=>url(x.file_path)))].slice(0,limit);
+  const vertical=x=>x.width>0&&x.height>x.width;
+  const portraits=ranked([...stills.filter(vertical),...photos.filter(x=>
+    vertical(x)&&x.iso_639_1===null&&url(x.file_path)!==posters[0])],8);
+  const wide=ranked(stills.filter(x=>!vertical(x)&&!portraits.includes(url(x.file_path))),30);
+  return {status:'ok',director,year:(f.release_date||'').slice(0,4),poster:posters[0],
+    posters,portraits,backdrops:[...portraits,...wide]};
 }
 
 const tag = (x, t) => { const m = x.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>', 'i')); return m ? m[1].trim() : ''; };
@@ -264,7 +277,7 @@ module.exports = async (req, res) => {
       }
       const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'})), p.user ? (out.avatar || avatarFrom(h) || avatarOf(p.user)) : '']);
       out.year = out.year || t.year || '';
-      out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
+      out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.portraits = t.portraits || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
       out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
     } else if (p.type === 'list') {
       out.title = ot.replace(/^\u200e/,'').replace(/,? a list of films by .+$/i,'').trim() || nice(p.slug);

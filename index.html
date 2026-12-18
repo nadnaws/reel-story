@@ -82,7 +82,8 @@
         <div id="artFilm">
           <div class="heading"><h2>Posters</h2><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="po" accept="image/jpeg,image/png,image/webp"></label></div>
           <div id="pp" class="strip"></div>
-          <div class="heading"><h2>Backdrops</h2><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="bg" accept="image/jpeg,image/png,image/webp"></label></div>
+          <div class="heading"><h2>Backdrops</h2>
+            <button id="reframe" type="button" disabled aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>Frame</button><label class="upload"><svg><use href="#up"/></svg>Upload<input type="file" id="bg" accept="image/jpeg,image/png,image/webp"></label></div>
           <div id="bd" class="strip"></div>
           <p class="hint" id="artTip"></p>
         </div>
@@ -189,6 +190,21 @@
     <li>Choose <b>Install</b> and confirm.</li>
   </ol>
   <button class="continue" id="installNow" hidden>Install Premiere</button>
+</dialog>
+<dialog id="cropDialog" aria-labelledby="cropTitle">
+  <div class="cropPanel">
+    <div class="heading"><button id="cropCancel">Cancel</button><h2 id="cropTitle">Frame backdrop</h2><button id="cropApply">Done</button></div>
+    <canvas tabindex="0" id="cropView" width="540" height="960" aria-label="Backdrop position" aria-describedby="cropHint"></canvas>
+    <div class="cropTools">
+      <p id="cropHint">Drag to move · Pinch to zoom</p>
+      <div class="zoomRow">
+        <label for="cropZoom">Zoom</label>
+        <input id="cropZoom" type="range" min="100" max="300" value="100" step="1">
+        <output id="cropPercent" for="cropZoom">100%</output>
+      </div>
+      <div class="heading"><button id="cropReset">Reset</button><button id="cropLayout" aria-pressed="true">Show story</button></div>
+    </div>
+  </div>
 </dialog>
 <dialog id="modal"><button class="icon close" aria-label="Close"><svg><use href="#close"/></svg></button><div id="large"><div hidden id="saveHelp">Press and hold to save the image, then add it to your Instagram story.</div><img alt="Full story preview"></div>
 <div id="info"><h2>About Premiere</h2><p>Paste a public Letterboxd film, review, list or profile link. You can also start a new story and enter the details yourself.</p><p>Your latest draft is saved in this browser when storage is available. Uploaded images stay on this device. New story clears the draft.</p><p>Premiere is independent of Letterboxd Limited. Film imagery comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></dialog>

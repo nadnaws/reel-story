@@ -158,7 +158,7 @@
       if(state!==draft||version!==generation||state.url!==url||film.type!=='review')return;
       if(!film.poster&&!film.backdrops?.length&&!film.avatar&&!film.director)return;
       state.posters=[...new Set([state.poster,film.poster,...(film.posters||[])].filter(Boolean))];
-      state.backs=film.backdrops||[];
+      state.backs=film.backdrops||[];state.portraits=film.portraits||[];state.crop=null;
       state.poster=film.poster||state.poster;state.bg=state.backs[0]||'';
       if(!state.avatarRemoved&&!state.avatar)state.avatar=film.avatar||'';
       if(!state.dr&&film.director)$('dr').value=state.dr=film.director;

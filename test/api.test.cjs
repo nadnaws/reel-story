@@ -158,3 +158,34 @@ test('a broken stored avatar can recover through the diary channel',async t=>{
   const r=await get(t,{avatar:'ana',retry:'1'},story,[new Response(channel)]);
   assert.deepEqual(r.calls,[profile+'rss/']);assert.equal(r.body.avatar,photo);
 });
+
+function movieArt(t,images) {
+  return get(t,{url:'https://letterboxd.com/film/past-lives/'},story,[
+    new Response('<meta property="og:title" content="Past Lives (2023)">'),
+    Response.json({results:[{id:42,poster_path:'/main.jpg'}]}),
+    Response.json(images),Response.json({crew:[]})
+  ],true);
+}
+test('portrait backdrops use the sharpest language-neutral art independently of the poster',async t=>{
+  const portrait={width:1600,height:2400,iso_639_1:null};
+  const r=await movieArt(t,{posters:[
+    {...portrait,file_path:'/main.jpg'},
+    {...portrait,file_path:'/titles.jpg',iso_639_1:'en'},
+    {...portrait,file_path:'/small.jpg',width:600,height:900},
+    {...portrait,file_path:'/clean.jpg'},
+    {...portrait,file_path:'/clean.jpg'}],
+    backdrops:[{file_path:'/wide.jpg',width:3840,height:2160}]});
+  assert.equal(r.code,200);
+  const base='https://image.tmdb.org/t/p/original/';
+  assert.equal(r.body.poster,base+'main.jpg');
+  assert.deepEqual(r.body.portraits,[base+'clean.jpg',base+'small.jpg']);
+  assert.deepEqual(r.body.backdrops,[...r.body.portraits,base+'wide.jpg']);
+  assert(r.body.posters.includes(base+'titles.jpg'));
+  assert.equal(r.calls.length,4);
+});
+test('landscape-only films prefer large originals and retain other stills',async t=>{
+  const r=await movieArt(t,{posters:[{file_path:'/p.jpg',iso_639_1:'ta',width:1080,height:1620}],
+    backdrops:[{file_path:'/720.jpg',width:1280,height:720},{file_path:'/4k.jpg',width:3840,height:2160}]});
+  assert.deepEqual(r.body.portraits,[]);
+  assert.deepEqual(r.body.backdrops.map(x=>x.split('/p/')[1]),['original/4k.jpg','original/720.jpg']);
+});

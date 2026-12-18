@@ -23,6 +23,12 @@ The history button beside the link field reopens the picker. Tap the username to
 
 Tap a section or slide across the floating bar and release to switch sections. With the bar focused, use the arrow keys, Home or End. The editor follows your device’s reduced motion preference. Visual effects stay out of the exported story.
 
+## Frame the backdrop
+
+Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Landscape stills remain available, and the foreground poster is selected separately. The Artwork strip uses small previews and loads original-resolution art for the selected images, with smaller versions as a fallback. Exports stay at 1080 × 1920.
+
+In **Artwork**, select a backdrop and tap **Frame**. Drag to reposition, pinch or use the slider to zoom, and toggle **Show story** to check the composition. Arrow keys move the image when the preview is focused. **Done** saves the crop in the draft. **Reset** centers it. A new backdrop starts centered.
+
 ## Profile and list stories
 
 Profiles use Editorial, with a single bold username from Details and up to four posters in a grid. Premiere looks for the profile picture on the public profile and in the diary feed. You can also upload or remove a picture under Artwork. When no picture is available, Editorial shows the member’s initial. Saved Top Four and Spotlight drafts open in Editorial with the same data.

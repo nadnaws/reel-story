@@ -26,6 +26,7 @@ for(const id of ['starControl','heartControl']){
   elements[id].width=id==='starControl'?620:80;
   elements[id].height=id==='starControl'?124:80;
 }
+elements.cropView=element('canvas');elements.cropView.width=540;elements.cropView.height=960;
 elements.out=element('canvas');elements.out.width=1080;elements.out.height=1920;
 const dock=element('nav');
 dock.style={setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}};
@@ -172,6 +173,69 @@ const run=source=>vm.runInContext(source,ctx);
   assert(ramp.every((value,i)=>!i||Math.abs(value-ramp[i-1])<=2));
   assert(run('ticketBackground(edge)===ticketBackground(edge)'));
   console.log('Ticket exports a smooth full-width blur and reuses its background');
+  // Exercise the same gestures as on a phone, on a 16:9 three-color still.
+  {
+    const wide=createCanvas(1600,900),p=wide.getContext('2d');
+    for(const [i,col] of ['red','lime','blue'].entries()){
+      p.fillStyle=col;p.fillRect(i*534,0,534,900);
+    }
+    ctx.wide=wide;
+    run("state={...sample(),style:'cardreview'};media={poster,bg:wide};loading=false;setActions();render()");
+    const {cropDialog:dlg,cropView:view,cropZoom:zoom,reframe,cropApply:apply}=elements;
+    dlg.showModal=()=>dlg.open=true;
+    dlg.close=()=>{dlg.open=false;dlg.onclose()};
+    view.getBoundingClientRect=()=>({left:0,top:0,width:270,height:480});
+    view.setPointerCapture=()=>{};
+    const touch=(pointerId,clientX,clientY=230)=>({pointerId,button:0,clientX,clientY});
+    // Sample just right of center. Score only crops 257px horizontally
+    // on this fixture, so its center pixel never leaves the middle band.
+    const color=()=>pixel(elements.out,700,60).slice(0,3);
+    const drag=()=>{
+      view.onpointerdown(touch(1,240));view.onpointermove(touch(1,-110));view.onpointerup(touch(1,-110));
+    };
+    assert(color()[1]>150);
+    const oldFrame=ctx.requestAnimationFrame;
+    ctx.requestAnimationFrame=callback=>callback();
+    reframe.click();drag();
+    assert(pixel(view,270,30)[2]>150);
+    elements.cropLayout.click();assert.equal(pixel(view,270,30)[2],255);
+    elements.cropCancel.click();assert.equal(run('state.crop'),null);
+    ctx.requestAnimationFrame=oldFrame;
+    reframe.click();
+    view.onpointerdown(touch(1,75));view.onpointerdown(touch(2,175));
+    view.onpointermove(touch(2,225));assert.equal(zoom.value,150);
+    view.onpointercancel(touch(1,75));view.onpointerup(touch(2,225));
+    zoom.value=200;zoom.oninput();apply.click();
+    assert.equal(run('state.crop.zoom'),2);
+    reframe.click();elements.cropReset.click();drag();apply.click();
+    assert.equal(run('state.crop.x'),1);
+    assert.equal(run('state.crop.zoom'),1);
+    for(const style of ['card','cardreview','quote','ticket','score','backdrop','backdrop2','sticker']){
+      ctx.styleKey=style;
+      run('state.style=styleKey;render()');
+      const [r,g,b]=color();
+      assert(b>r+40&&b>g+40,style+' lost the backdrop crop');
+    }
+    run("state.style='cardreview';render()");
+    const file=await run("currentFile().arrayBuffer()");
+    assert.deepEqual(Buffer.from(file),elements.out.toBuffer('image/png'));
+    elements.undo.click();assert.equal(run('state.crop.zoom'),2);
+    elements.redo.click();assert.equal(run('state.crop.x'),1);
+    assert.equal(run("tmdbSize('https://image.tmdb.org/t/p/original/c.jpg','w185')"),'https://image.tmdb.org/t/p/w185/c.jpg');
+    const clean='https://image.tmdb.org/t/p/original/clean.jpg';
+    ctx.clean=clean;
+    run("cache.set(clean,Promise.resolve(poster));applyImport({type:'film',title:'Past Lives',poster:'assets/poster.jpg',backdrops:[clean,'assets/still.jpg'],portraits:[clean]},'')");
+    await run("loadMedia()");
+    assert.equal(run('state.bg'),clean);
+    assert.equal(run('media.bg'),ctx.poster);
+    assert.equal(run('state.crop'),null);
+    run("cache.set(clean,Promise.resolve(null));cache.set(tmdbSize(clean,'w780'),Promise.resolve(null));cache.set('assets/still.jpg',Promise.resolve(wide))");
+    await run("loadMedia()");
+    assert.equal(run('media.bg'),wide);
+    assert.equal(run('state.bg'),'assets/still.jpg');
+    run("cache.delete('assets/still.jpg');state=sample();media={poster,bg,favs:[]};recent.length=future.length=0");
+    console.log('Backdrop pan, pinch, zoom, undo, exports and failed portrait fallback passed');
+  }
   const grid=createCanvas(1080,1536),c=grid.getContext('2d');
   const keys=run('[...Object.keys(films),...Object.keys(profiles),...Object.keys(lists)]');
   let i=0;
