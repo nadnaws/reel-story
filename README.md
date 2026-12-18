@@ -25,9 +25,9 @@ Tap a section or slide across the floating bar and release to switch sections. W
 
 ## Frame the backdrop
 
-Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Landscape stills remain available, and the foreground poster is selected separately. The Artwork strip uses small previews and loads original-resolution art for the selected images, with smaller versions as a fallback. Exports stay at 1080 × 1920.
+Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. The Artwork strip uses small previews. The image proxy streams selected originals, with smaller versions as a fallback. Exports stay at 1080 × 1920.
 
-In **Artwork**, select a backdrop and tap **Frame**. Drag to reposition, pinch or use the slider to zoom, and toggle **Show story** to check the composition. Arrow keys move the image when the preview is focused. **Done** saves the crop in the draft. **Reset** centers it. A new backdrop starts centered.
+In **Artwork**, select a backdrop and tap **Frame**. Drag to reposition, pinch or use the slider to zoom, and toggle **Show story** to check the composition. The zoom guide uses the loaded image and the template’s backdrop area to flag crops that need enlarging. Arrow keys move the image when the preview is focused. **Done** saves the crop in the draft. **Reset** centers it. A new backdrop starts centered. The full-size renderer gently sharpens the backdrop before adding text and ratings. Ticket keeps its intentional blur.
 
 ## Profile and list stories
 

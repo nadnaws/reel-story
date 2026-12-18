@@ -6,14 +6,23 @@ function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);
 // Position is a fraction of the overflow, just like CSS object-position.
 const centeredCrop={x:.5,y:.5,zoom:1};
 const backdropHeights={backdrop:1220,backdrop2:1320,score:752};
+function smoothImages(c){
+  c.imageSmoothingEnabled=true;
+  c.imageSmoothingQuality='high';
+}
+function nativeZoom(im,w,h){
+  return Math.min(im.width/w,im.height/h);
+}
 function coverSize(im,w,h,zoom){
-  const scale=Math.max(w/im.width,h/im.height)*zoom;
+  const scale=zoom/nativeZoom(im,w,h);
   return {dw:im.width*scale,dh:im.height*scale};
 }
 function cover(c,im,x,y,w,h,crop){
   const {zoom,x:px,y:py}=crop||centeredCrop;
-  const {dw,dh}=coverSize(im,w,h,zoom);
-  c.drawImage(im,x+(w-dw)*px,y+(h-dh)*py,dw,dh);
+  const factor=nativeZoom(im,w,h)/zoom;
+  const sw=Math.min(im.width,w*factor),sh=Math.min(im.height,h*factor);
+  smoothImages(c);
+  c.drawImage(im,(im.width-sw)*px,(im.height-sh)*py,sw,sh,x,y,w,h);
 }
 
 function lines(c,text,mw){
@@ -116,7 +125,61 @@ function starRow(c,d,x,y,r,align){
   if(d.liked)heart(c,left+width-r*1.05,y-r*.05,r*2.1);
 }
 function fade(c,y0,y1,rgb,a0,a1){var g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,'rgba('+rgb+','+a0+')');g.addColorStop(1,'rgba('+rgb+','+a1+')');c.fillStyle=g;c.fillRect(0,y0,W,H-y0)}
-function bgImage(c,D,x,y,w,h){c.save();c.beginPath();c.rect(x,y,w,h);c.clip();if(D.bg)cover(c,D.bg,x,y,w,h,D.crop);else{var hh=hue(D.title),g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'hsl('+hh+',45%,32%)');g.addColorStop(1,'hsl('+((hh+50)%360)+',50%,12%)');c.fillStyle=g;c.fillRect(x,y,w,h)}c.restore()}
+// Gentle luminance-only detail enhancement. Ignore tiny noise differences,
+// transparent edges and strong contrast boundaries that would create halos.
+function refineDetail(pen,w,h,strength){
+  const frame=pen.getImageData(0,0,w,h),rgba=frame.data;
+  const light=new Uint8Array(w*h);
+  for(let i=0,j=0;i<light.length;i++,j+=4){
+    light[i]=(54*rgba[j]+183*rgba[j+1]+19*rgba[j+2]+128)>>8;
+  }
+  for(let y=1;y<h-1;y++){
+    const end=(y+1)*w-1;
+    for(let i=y*w+1;i<end;i++){
+      const j=i*4;
+      if(rgba[j+3]!==255)continue;
+      const a=light[i-1],b=light[i+1],u=light[i-w],v=light[i+w];
+      const delta=light[i]-(a+b+u+v)*.25;
+      if(Math.abs(delta)<2)continue;
+      const contrast=Math.max(a,b,u,v,light[i])-Math.min(a,b,u,v,light[i]);
+      if(contrast>=96||rgba[j-1]!==255||rgba[j+7]!==255||
+        rgba[j-w*4+3]!==255||rgba[j+w*4+3]!==255)continue;
+      const amount=strength*Math.min(1,(96-contrast)/56);
+      const boost=Math.max(-5,Math.min(5,Math.round(delta*amount)));
+      rgba[j]+=boost;rgba[j+1]+=boost;rgba[j+2]+=boost;
+    }
+  }
+  pen.putImageData(frame,0,0);
+}
+
+// One reusable story-size layer. Text edits, rating changes and sharing the
+// next review page reuse it. All typography and template effects go on later.
+let detailLayer;
+function drawBackdrop(c,im,x,y,w,h,crop,refine){
+  if(!refine)return cover(c,im,x,y,w,h,crop);
+  const previous=detailLayer;
+  if(!previous||previous.im!==im||previous.crop!==crop||previous.h!==h||previous.w!==w){
+    const layer=previous?.layer||document.createElement('canvas');
+    detailLayer=null;
+    if(layer.width!==w)layer.width=w;
+    if(layer.height!==h)layer.height=h;
+    const pen=layer.getContext('2d',{willReadFrequently:true});
+    if(!pen)return cover(c,im,x,y,w,h,crop);
+    pen.clearRect(0,0,w,h);
+    cover(pen,im,0,0,w,h,crop);
+    const ratio=nativeZoom(im,w,h)/(crop?.zoom||1);
+    // Dial back sharpening when the crop is heavily enlarged.
+    try{
+      refineDetail(pen,w,h,.32*Math.min(1,ratio));
+    }catch(error){
+      // Keep the resized artwork usable when a phone denies pixel readback.
+      if(!(error instanceof RangeError)&&error.name!=='SecurityError'&&error.name!=='InvalidStateError')throw error;
+    }
+    detailLayer={im,crop,w,h,layer};
+  }
+  c.drawImage(detailLayer.layer,x,y);
+}
+function bgImage(c,D,x,y,w,h){c.save();c.beginPath();c.rect(x,y,w,h);c.clip();if(D.bg)drawBackdrop(c,D.bg,x,y,w,h,D.crop,D.refine);else{var hh=hue(D.title),g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'hsl('+hh+',45%,32%)');g.addColorStop(1,'hsl('+((hh+50)%360)+',50%,12%)');c.fillStyle=g;c.fillRect(x,y,w,h)}c.restore()}
 function posterBox(c,D,x,y,w,h,r,sh){c.save();if(sh){c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=sh;c.shadowOffsetY=sh/3}c.fillStyle='#2a2a2a';rr(c,x,y,w,h,r);c.fill();c.shadowColor='transparent';c.clip();
  if(D.poster)cover(c,D.poster,x,y,w,h);else{var hh=hue(D.title),g=c.createLinearGradient(x,y,x+w,y+h);g.addColorStop(0,'hsl('+hh+',50%,42%)');g.addColorStop(1,'hsl('+((hh+60)%360)+',55%,20%)');c.fillStyle=g;c.fillRect(x,y,w,h);c.fillStyle='rgba(255,255,255,.85)';c.font='700 '+(w*.5)+'px '+NS;c.textAlign='center';c.fillText(D.title.charAt(0).toUpperCase(),x+w/2,y+h/2+w*.18)}c.restore()}
 function byline(c,D,x,yAv,ink,sz,left){var lab=D.type==='film'?'Watched by ':'Reviewed by ';c.textAlign='left';c.font='400 '+sz+'px '+IN;var w1=c.measureText(lab).width;c.font='700 '+sz+'px '+IN;var user=oneLine(c,D.user,710-w1),w2=c.measureText(user).width,r=sz*.9,x0=left?x:x-(w1+w2)/2,ty=yAv+r+26+sz*.72;
@@ -378,7 +441,7 @@ X.ticket=function(c,D){
  byline(c,D,x+60,py+110,ink,28,true);
  var sd=0,str=D.title+D.user;for(var i=0;i<str.length;i++)sd=(sd*31+str.charCodeAt(i))>>>0;function rnd(){sd=(sd*1664525+1013904223)>>>0;return sd/4294967296}
  c.fillStyle=ink;var bx=x+w-60-300;while(bx<x+w-60){var bw=2+Math.floor(rnd()*5);if(bx+bw>x+w-60)break;c.fillRect(bx,py+70,bw,130);bx+=bw+2+Math.floor(rnd()*5)}};
-X.poster=function(c,D){var im=D.poster||D.bg;if(im)cover(c,im,0,0,W,H,D.poster?null:D.crop);else{c.fillStyle='#14161b';c.fillRect(0,0,W,H)}
+X.poster=function(c,D){var im=D.poster||D.bg;if(im)drawBackdrop(c,im,0,0,W,H,D.poster?null:D.crop,D.refine);else{c.fillStyle='#14161b';c.fillRect(0,0,W,H)}
  fade(c,700,1560,'0,0,0',0,.94);var tg=c.createLinearGradient(0,0,0,360);tg.addColorStop(0,'rgba(0,0,0,.55)');tg.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=tg;c.fillRect(0,0,W,360);
  circ(c,D.avatar,123,170,40,'rgba(255,255,255,.3)');c.textAlign='left';c.fillStyle='#fff';c.font='600 30px '+IN;c.fillText(D.user?'@'+D.user:'',187,181);
  var s=fit(c,D.title,IT,'800',[150,126,104,88,72],914,3),L=Math.min(3,lines(c,D.title,914).length),lh=s*.96;c.fillStyle='#fff';c.font='800 '+s+'px '+IT;para(c,D.title,83,1500-(L-1)*lh,914,lh,3);

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { Writable } = require('node:stream');
 const story = require('../api/story');
 const image = require('../api/img');
 
@@ -19,7 +20,9 @@ async function get(t, query, handler, replies, withArt=false) {
     if (!reply) throw Error('Unexpected request');
     return reply;
   };
-  const res = {calls, status(code){this.code=code;return this},setHeader(){},end(){},json(body){this.body=body},send(body){this.body=body}};
+  const res = new Writable({write(chunk,encoding,done){this.chunks.push(chunk);done()}});
+  Object.assign(res,{calls,chunks:[],headers:{},status(code){this.code=code;return this},
+    setHeader(name,value){this.headers[name]=value},json(body){this.body=body}});
   await handler({query},res);
   return res;
 }
@@ -149,6 +152,7 @@ test('an avatar can redirect to a resized image on a Letterboxd CDN',async t=>{
   const full=photo.replace('a.ltrbxd.com','a-1.ltrbxd.com');
   const r=await get(t,{u:photo},image,[Response.redirect(full),new Response('image',{headers:{'Content-Type':'image/jpeg'}})]);
   assert.deepEqual(r.calls,[photo,full]);assert.equal(r.code,200);
+  assert.equal(Buffer.concat(r.chunks).toString(),'image');
 });
 test('the image proxy rechecks a redirected avatar host',async t=>{
   const r=await get(t,{u:photo},image,[Response.redirect('https://example.org/photo')]);
@@ -188,4 +192,24 @@ test('landscape-only films prefer large originals and retain other stills',async
     backdrops:[{file_path:'/720.jpg',width:1280,height:720},{file_path:'/4k.jpg',width:3840,height:2160}]});
   assert.deepEqual(r.body.portraits,[]);
   assert.deepEqual(r.body.backdrops.map(x=>x.split('/p/')[1]),['original/4k.jpg','original/720.jpg']);
+});
+
+test('large artwork streams to the browser without buffering the full response',async t=>{
+  const first=Buffer.alloc(3*1024*1024,42),last=Buffer.alloc(2*1024*1024,21);
+  const src=new Response(new ReadableStream({
+    start(controller){controller.enqueue(first);controller.enqueue(last);controller.close()}
+  }),{headers:{'Content-Type':'image/jpeg'}});
+  src.arrayBuffer=()=>{throw Error('Unexpected buffering')};
+  const r=await get(t,{u:'https://image.tmdb.org/t/p/original/large.jpg'},image,[src]);
+  assert.equal(r.code,200);assert.equal(r.headers['Content-Type'],'image/jpeg');
+  assert(r.writableFinished);assert(r.chunks.length>=2);
+  assert.deepEqual(Buffer.concat(r.chunks),Buffer.concat([first,last]));
+});
+test('sharp originals outrank smaller images even when both fill an unzoomed story',async t=>{
+  const r=await movieArt(t,{
+    posters:[{file_path:'/portrait.jpg',width:1280,height:1920,iso_639_1:null},
+      {file_path:'/large.jpg',width:2000,height:3000,iso_639_1:null}],
+    backdrops:[{file_path:'/wide.jpg',width:3456,height:1944},{file_path:'/4k.jpg',width:3840,height:2160}]
+  });
+  assert.deepEqual(r.body.backdrops.map(x=>x.split('/').pop()),['large.jpg','portrait.jpg','4k.jpg','wide.jpg']);
 });

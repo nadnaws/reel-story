@@ -163,10 +163,12 @@ p:empty{display:none}
 #cropApply,#cropLayout[aria-pressed=true]{color:var(--warm)}
 #cropLayout::before{content:'';display:block;width:12px;height:12px;box-shadow:inset 0 0 0 1.5px currentColor;border-radius:50%}
 #cropLayout[aria-pressed=true]::before{background:var(--warm);border:2px solid #151517;outline:1px solid var(--warm);width:8px;height:8px}
-#cropView{display:block;min-width:0;width:min(100%,calc((95dvh - 214px)*.5625));margin:auto;height:auto;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#cropView{display:block;min-width:0;width:min(100%,calc((95dvh - 236px)*.5625));margin:auto;height:auto;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #cropView:active{cursor:grabbing}
 #cropView:focus-visible,#cropZoom:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
 #cropHint{color:var(--sub);font-size:13px;text-align:center;margin:2px 0 4px}
+#cropQuality{min-height:1.4em;margin:0;text-align:center;font-size:12px;color:#b9c0c5;font-variant-numeric:tabular-nums}
+#cropQuality.soft{color:#ffb794}
 .zoomRow{display:flex;align-items:center;gap:14px;font-size:13px;padding:0 8px}
 #cropZoom{height:44px;accent-color:var(--warm);margin:0;cursor:pointer}
 #cropPercent{min-width:4ch;font-variant-numeric:tabular-nums;text-align:right}

@@ -239,6 +239,8 @@ function draw(target,style,crop=state.crop){
   c.save();c.scale(target.width/W,target.height/H);c.clearRect(0,0,W,H);
   accent=state.color;setRV(state.font);
   const d=data(crop);
+  // Only refine the full-size export buffer, never moving previews or thumbnails.
+  d.refine=target===canvas;
   if(target!==canvas&&target!==$('cropView')&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
   if(style===state.style&&slides.length)d.split=slides[slide];
   try{X[style](c,d)}finally{c.restore()}
@@ -578,6 +580,16 @@ function reposition(im,height,from,zoom,anchor,to){
     crop=next;
     range.value=Math.round(crop.zoom*100);
     $('cropPercent').textContent=range.value+'%';
+    const quality=$('cropQuality');
+    // Ticket intentionally blurs a quarter-size layer.
+    const limit=nativeZoom(media.bg,W,height)*(state.style==='ticket'?4:1);
+    const soft=crop.zoom>limit;
+    const max=Math.floor(limit*100);
+    const message=limit<1?'Low resolution · Try a larger image':
+      soft?'May look soft · Zoom out to '+max+'%':
+      max>=300?'Full resolution at any zoom':'Full resolution up to '+max+'% zoom';
+    if(quality.textContent!==message)quality.textContent=message;
+    quality.classList.toggle('soft',soft);
     pressed($('cropLayout'),overlay);
     cancelAnimationFrame(raf);raf=requestAnimationFrame(paint);
   }
@@ -681,8 +693,10 @@ for(const [id,key,list] of [['po','poster','posters'],['bg','bg','backs'],['pa',
       const scale=Math.min(1,(key==='bg'?3840:list?2560:512)/Math.max(img.width,img.height),Math.sqrt(9000000/(img.width*img.height)));
       const out=document.createElement('canvas');
       out.width=Math.max(1,Math.round(img.width*scale));out.height=Math.max(1,Math.round(img.height*scale));
-      out.getContext('2d').drawImage(img,0,0,out.width,out.height);
-      const value=out.toDataURL('image/jpeg',.92),patch={[key]:value};
+      const pen=out.getContext('2d');
+      smoothImages(pen);
+      pen.drawImage(img,0,0,out.width,out.height);
+      const value=out.toDataURL('image/jpeg',key==='bg' ? .97 : .92),patch={[key]:value};
       if(key==='avatar')patch.avatarRemoved=false;
       if(key==='bg')patch.crop=null;
       if(list)patch[list]=[value,...state[list].filter(s=>!s.startsWith('data:'))];

@@ -197,9 +197,10 @@
     <canvas tabindex="0" id="cropView" width="540" height="960" aria-label="Backdrop position" aria-describedby="cropHint"></canvas>
     <div class="cropTools">
       <p id="cropHint">Drag to move · Pinch to zoom</p>
+      <p id="cropQuality" role="status"></p>
       <div class="zoomRow">
         <label for="cropZoom">Zoom</label>
-        <input id="cropZoom" type="range" min="100" max="300" value="100" step="1">
+        <input id="cropZoom" aria-describedby="cropQuality" type="range" min="100" max="300" value="100" step="1">
         <output id="cropPercent" for="cropZoom">100%</output>
       </div>
       <div class="heading"><button id="cropReset">Reset</button><button id="cropLayout" aria-pressed="true">Show story</button></div>

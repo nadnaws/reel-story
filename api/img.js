@@ -1,4 +1,6 @@
 // GET /api/img?u=<image url>  -> same-origin proxy so the canvas can export PNGs
+const { pipeline } = require('node:stream/promises');
+
 module.exports = async (req, res) => {
   try {
     let u = new URL(String(req.query.u || '')), r;
@@ -12,12 +14,18 @@ module.exports = async (req, res) => {
       if (!target) return res.status(502).end();
       u = new URL(target,u);
     }
-    if (!r.ok) return res.status(502).end();
+    if (!r.ok || !r.body) return res.status(502).end();
     const type = r.headers.get('content-type') || '';
     if (!/^image\/(jpeg|png|webp|avif|gif)(?:;|$)/i.test(type)) return res.status(415).end();
     res.setHeader('Content-Type', type);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-    res.status(200).send(Buffer.from(await r.arrayBuffer()));
-  } catch (e) { res.status(500).end(); }
+    // Stream originals with backpressure instead of buffering large images.
+    res.status(200);
+    await pipeline(r.body, res);
+  } catch (error) {
+    if (res.destroyed || res.writableEnded) return;
+    if (res.headersSent) res.destroy(error);
+    else res.status(502).end();
+  }
 };

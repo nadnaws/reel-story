@@ -108,10 +108,9 @@ async function tmdb(title, year, id) {
   const photos=(im.posters||[]).filter(x=>x.file_path);
   const stills=(im.backdrops||[]).filter(x=>x.file_path);
   const posters=[...new Set([f.poster_path,...photos.map(x=>x.file_path)].filter(Boolean))].slice(0,200).map(url);
-  // Rank by usable pixels after a 9:16 crop, preserving TMDB order once
-  // the image fills the export. Language-neutral posters are candidates
-  // for text-free backgrounds, never a replacement for the movie poster.
-  const pixels=x=>Math.min(1920,x.height||0,(x.width||0)*16/9);
+  // Compare the usable height after a 9:16 crop. Keep resolution headroom
+  // for zooming, with 4K preferred over HD within each orientation.
+  const pixels=x=>Math.min(x.height||0,(x.width||0)*16/9);
   const ranked=(images,limit)=>[...new Set(images.sort((a,b)=>pixels(b)-pixels(a))
     .map(x=>url(x.file_path)))].slice(0,limit);
   const vertical=x=>x.width>0&&x.height>x.width;

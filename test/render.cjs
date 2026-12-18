@@ -173,6 +173,28 @@ const run=source=>vm.runInContext(source,ctx);
   assert(ramp.every((value,i)=>!i||Math.abs(value-ramp[i-1])<=2));
   assert(run('ticketBackground(edge)===ticketBackground(edge)'));
   console.log('Ticket exports a smooth full-width blur and reuses its background');
+  // Only modest image details should be sharpened. Flat color, noise,
+  // transparent edges and high-contrast transitions must stay intact.
+  {
+    const patch=createCanvas(32,16),p=patch.getContext('2d');
+    p.fillStyle='#808080';p.fillRect(0,0,32,16);
+    for(const [x,col] of [[2,'#818181'],[6,'#909090'],[10,'#606060'],[15,'#ffffff'],[20,'#999999']]){
+      p.fillStyle=col;p.fillRect(x,5,1,1);
+    }
+    p.clearRect(21,5,1,1);
+    ctx.patch=p;
+    run('refineDetail(patch,32,16,.32)');
+    assert.deepEqual([2,6,10,15,20,21].map(x=>pixel(patch,x,5)[0]),[129,149,91,255,153,0]);
+    assert.equal(pixel(patch,22,8)[0],128);
+    run("state={...sample(),style:'quote'};media={poster,bg};render()");
+    const layer=run('detailLayer');
+    run("state.rv='Edit the words';render()");
+    assert.equal(run('detailLayer'),layer);
+    run("state.crop={x:0,y:.5,zoom:1.2};render()");
+    assert.notEqual(run('detailLayer'),layer);
+    run("state=sample()");
+    console.log('Selective detail enhancement and backdrop reuse passed');
+  }
   // Exercise the same gestures as on a phone, on a 16:9 three-color still.
   {
     const wide=createCanvas(1600,900),p=wide.getContext('2d');
@@ -197,10 +219,21 @@ const run=source=>vm.runInContext(source,ctx);
     const oldFrame=ctx.requestAnimationFrame;
     ctx.requestAnimationFrame=callback=>callback();
     reframe.click();drag();
+    assert.match(elements.cropQuality.textContent,/Low resolution/);
     assert(pixel(view,270,30)[2]>150);
     elements.cropLayout.click();assert.equal(pixel(view,270,30)[2],255);
     elements.cropCancel.click();assert.equal(run('state.crop'),null);
     ctx.requestAnimationFrame=oldFrame;
+    run("media.bg={width:3840,height:2160}");
+    reframe.click();
+    assert.match(elements.cropQuality.textContent,/Full resolution up to 112%/);
+    zoom.value=113;zoom.oninput();assert.match(elements.cropQuality.textContent,/May look soft/);
+    zoom.value=112;zoom.oninput();assert.match(elements.cropQuality.textContent,/Full resolution/);
+    elements.cropCancel.click();
+    run("state.style='score';media.bg=wide");
+    reframe.click();assert.match(elements.cropQuality.textContent,/119%/);
+    elements.cropCancel.click();
+    run("state.style='cardreview'");
     reframe.click();
     view.onpointerdown(touch(1,75));view.onpointerdown(touch(2,175));
     view.onpointermove(touch(2,225));assert.equal(zoom.value,150);
