@@ -111,43 +111,148 @@ function imageUrl(src){
 function tmdbSize(src,size){
   return src.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w780|w1280)\//,'$1'+size+'/');
 }
-async function loadArt(src,portrait){
-  if(!src)return null;
-  const image=await load(src);
-  if(image||!src.startsWith('https://image.tmdb.org/t/p/original/'))return image;
-  return load(tmdbSize(src,portrait?'w780':'w1280'));
-}
-async function loadBackdrop(version){
-  const src=state.bg,portrait=state.portraits.includes(src);
-  const bg=await loadArt(src,portrait);
-  if(bg||!portrait||version!==generation)return bg;
-  const wide=state.backs.find(s=>!state.portraits.includes(s)&&!s.startsWith('data:'));
-  if(!wide)return null;
-  const fallback=await loadArt(wide,false);
-  if(fallback&&version===generation){
-    state.bg=wide;state.crop=null;persist();
-    if(pane==='artwork')artwork();
+// TMDB serves canvas-safe images directly. Keep the same-origin route for
+// restricted networks, unsupported CDNs and Letterboxd artwork.
+function setImageSource(img,src,failed){
+  const local=imageUrl(src);
+  if(src.startsWith('https://image.tmdb.org/t/p/')&&local.startsWith('/api/')){
+    img.crossOrigin='anonymous';
+    img.referrerPolicy='no-referrer';
+    img.onerror=()=>{img.onerror=failed;img.src=local};
+    img.src=src;
+  }else{
+    img.onerror=failed;img.src=local;
   }
-  return fallback;
+}
+function requestImage(src,priority){
+  const img=new Image();
+  let cancel;
+  const promise=new Promise(resolve=>{
+    const timer=setTimeout(()=>cancel(),15000);
+    function finish(result){clearTimeout(timer);img.onload=img.onerror=null;resolve(result)}
+    cancel=()=>{finish(null);img.removeAttribute?.('src')};
+    img.decoding='async';img.fetchPriority=priority;
+    img.onload=async()=>{
+      // Decode off the rendering path before handing a large still to canvas.
+      try{await img.decode?.()}catch{/* A loaded image can still be drawn on older browsers. */}
+      finish(img);
+    };
+    setImageSource(img,src,()=>finish(null));
+  });
+  promise.cancel=cancel;
+  return promise;
 }
 function load(src){
   if(!src)return Promise.resolve(null);
-  if(cache.has(src))return cache.get(src);
-  const promise=new Promise(resolve=>{
-    const img=new Image();
-    const timer=setTimeout(()=>finish(null),15000);
-    function finish(result){clearTimeout(timer);img.onload=img.onerror=null;resolve(result)}
-    img.onload=()=>finish(img);img.onerror=()=>finish(null);img.src=imageUrl(src);
-  });
+  if(cache.has(src)){
+    const hit=cache.get(src);
+    cache.delete(src);cache.set(src,hit);
+    return hit;
+  }
+  const promise=requestImage(src,'high');
   cache.set(src,promise);
-  // Avoid keeping a sequence of 4K stills decoded on older phones.
+  // Keep only three decoded originals on phones. Thumbnails have a separate budget.
   const originals=[...cache.keys()].filter(key=>key.startsWith('https://image.tmdb.org/t/p/original/'));
   if(originals.length>3)cache.delete(originals[0]);
-  if(cache.size>10)cache.delete(cache.keys().next().value);
+  if(cache.size>12)cache.delete(cache.keys().next().value);
   promise.then(img=>{if(!img&&cache.get(src)===promise)cache.delete(src)});
   return promise;
 }
-let media={},loading=false,avatarRequest,pendingBackdrop='';
+const miniatures=new Map();
+function thumbnail(src,portrait,priority='high'){
+  const small=tmdbSize(src,portrait?'w185':'w300');
+  if(small===src)return;
+  if(miniatures.has(small))return miniatures.get(small);
+  const task=requestImage(small,priority);
+  miniatures.set(small,task);
+  if(miniatures.size>6)miniatures.delete(miniatures.keys().next().value);
+  task.then(img=>{if(!img&&miniatures.get(small)===task)miniatures.delete(small)});
+  return task;
+}
+function warmNeighbours(){
+  if(!usesBackdrop()||state.backs.length<2||navigator.connection?.saveData||
+    /2g/.test(navigator.connection?.effectiveType))return;
+  const n=state.backs.length,i=state.backs.indexOf(selectedArt('bg'));
+  if(i<0)return;
+  for(const step of [-1,1]){
+    const src=state.backs[(i+n+step)%n];
+    if(!cache.has(src))thumbnail(src,state.portraits.includes(src),'low');
+  }
+}
+let media={},loading=false,avatarRequest;
+const pendingArt={poster:null,bg:null};
+function artBusy(){return !!(pendingArt.bg||pendingArt.poster)}
+function selectedArt(key){return pendingArt[key]?.src||state[key]}
+function cancelArt(key){
+  const task=pendingArt[key];
+  pendingArt[key]=null;
+  if(!task||task.src===pendingArt[key==='bg'?'poster':'bg']?.src)return;
+  const original=cache.get(task.src);
+  if(original?.cancel&&task.src.startsWith('https://image.tmdb.org/t/p/original/')){
+    cache.delete(task.src);original.cancel();
+  }
+}
+function markArt(key,scroll=false){
+  if(pane!=='artwork')return;
+  const strip=$(key==='poster'?'pp':'bd');
+  const items=key==='poster'?state.posters:state.backs;
+  if(strip.artItems!==items)return;
+  const selected=items.indexOf(selectedArt(key));
+  for(let i=0;i<strip.children.length;i++){
+    const b=strip.children[i],chosen=i===selected;
+    if(!chosen&&b.getAttribute?.('aria-pressed')==='false')continue;
+    pressed(b,chosen);
+    b.setAttribute('aria-busy',String(chosen&&!!pendingArt[key]));
+    if(key==='bg'&&b.firstElementChild)frameThumbnail(b.firstElementChild,chosen&&state.bg===selectedArt(key)?state.crop:null);
+    if(chosen&&scroll)b.scrollIntoView?.({block:'nearest',inline:'center',behavior:reducedMotion.matches?'instant':'smooth'});
+  }
+}
+// A tap changes only its own layer. Keep the last good image until the new
+// thumbnail is visible and commit the selection only once the original succeeds.
+async function chooseArt(key,src,tile,initial=false,scroll=false){
+  if(!src||(!initial&&request))return;
+  if(pendingArt[key]?.src===src&&!initial)return;
+  if(pendingArt[key]?.src!==src)cancelArt(key);
+  if(!initial&&src===state[key]&&media[key]){
+    markArt(key);setActions();schedule();return;
+  }
+  const job=pendingArt[key]={src};
+  clearTimeout(prepareTimer);
+  const portrait=key==='poster'||state.portraits.includes(src);
+  const show=img=>{
+    if(pendingArt[key]!==job||!img)return;
+    job.preview=img;schedule();
+  };
+  const cached=cache.has(src);
+  if(!cached&&tile?.naturalWidth&&tile.naturalWidth<=300){
+    // The gallery sizes its <img> with CSS. Copy its native pixels for cover().
+    const small=document.createElement('canvas');
+    small.width=tile.naturalWidth;small.height=tile.naturalHeight;
+    small.getContext('2d').drawImage(tile,0,0);
+    show(small);
+  }else if(!cached)thumbnail(src,portrait)?.then(show);
+  markArt(key,scroll);setActions();
+  let image=await load(src);
+  if(pendingArt[key]!==job)return;
+  if(!image&&src.startsWith('https://image.tmdb.org/t/p/original/')){
+    image=await load(tmdbSize(src,portrait?'w780':'w1280'));
+    if(pendingArt[key]!==job)return;
+  }
+  if(!image&&initial&&key==='bg'&&portrait){
+    const wide=state.backs.find(s=>!state.portraits.includes(s)&&!s.startsWith('data:'));
+    if(wide){
+      state.bg=wide;state.crop=null;persist();
+      return chooseArt(key,wide,null,true);
+    }
+  }
+  pendingArt[key]=null;
+  if(image){
+    media[key]=image;
+    if(!initial&&state[key]!==src)change(key==='bg'?{bg:src,crop:null}:{poster:src});
+  }else toast('This '+(key==='bg'?'backdrop':'poster')+' could not load. Try another.');
+  markArt(key);setActions();schedule();
+}
+
 // Avoid re-fetching a missing picture on every edit to the favorites list.
 const missingPictures=new WeakSet();
 async function loadAvatar(version,delay){
@@ -177,17 +282,26 @@ async function loadAvatar(version,delay){
   finally{clearTimeout(timeout);if(avatarRequest===controller)avatarRequest=null}
 }
 async function loadMedia(avatarDelay=0){
-  avatarRequest?.abort();pendingBackdrop='';
+  avatarRequest?.abort();
   $('photoStatus').textContent='';
-  const version=++generation;
+  const version=++generation,film=isFilm();
+  for(const key of ['poster','bg']){
+    if(!film||state[key]!==pendingArt[key]?.src)cancelArt(key);
+  }
   media={};loading=true;setActions();schedule();
+  if(film){
+    // Resolve independent layers as they arrive, including on the first import.
+    const artwork=['poster','bg'].map(key=>chooseArt(key,state[key],null,true));
+    const avatar=await loadAvatar(version,avatarDelay);
+    if(version!==generation)return;
+    media.avatar=avatar;loading=false;setActions();schedule();
+    await Promise.all(artwork);
+    return;
+  }
   const stills=state.ty==='profile'?state.stills.map(load):[];
-  const [poster,bg,avatar,...favs]=await Promise.all([
-    isFilm()?loadArt(state.poster,true):null,isFilm()?loadBackdrop(version):null,loadAvatar(version,avatarDelay),
-    ...(isFilm()?[]:state.favorites.map(load))
-  ]);
+  const [avatar,...favs]=await Promise.all([loadAvatar(version,avatarDelay),...state.favorites.map(load)]);
   if(version!==generation)return;
-  media={poster,bg,avatar,favs};loading=false;setActions();schedule();
+  media={avatar,favs};loading=false;setActions();schedule();
   if(stills.length){
     media.stillsPending=true;setActions();
     const frames=await Promise.all(stills);
@@ -197,23 +311,23 @@ async function loadMedia(avatarDelay=0){
   $('remove').hidden=!state.avatar;
   $('photoStatus').textContent=(state.ty==='profile'||isSummary())&&!avatar&&!state.avatarRemoved?
     'No public picture loaded. Upload a photo or keep your initial.':'';
-  if(isFilm()&&((state.poster&&!poster)||(state.bg&&!bg)))toast('Some artwork could not load. Choose another image under Artwork.');
 }
 function setActions(){
-  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||loading||!!pendingBackdrop||!!request;
-  $('reframe').disabled=loading||!!pendingBackdrop||!!request||!media.bg;
+  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||loading||artBusy()||!!request;
+  $('frame').setAttribute('aria-busy',String(artBusy()));
+  $('reframe').disabled=loading||!!pendingArt.bg||!!request||!media.bg;
   $('expandBtn').disabled=loading&&isSummary();
   $('frame').disabled=loading&&isSummary();
   $('go').disabled=!!request;
   $('go').setAttribute('aria-busy',String(!!request));
 }
 function data(crop=state.crop){
-  const s=state;
+  const s=state,poster=pendingArt.poster?.preview||media.poster,bg=pendingArt.bg?.preview||media.bg;
   const user=s.us.trim().replace(/^@+/,'')||'you';
   return {type:s.ty,title:s.ty==='profile'?'@'+user:s.ti.trim()||'Untitled',user,year:s.yr,dir:s.dr,date:s.dt,
     rating:s.rating,liked:s.liked,rewatch:s.rewatch,logs:s.logs,month:s.month,fromFile:s.fromFile,review:s.rv.trim(),items:s.it.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,s.ty==='list'?10:4),
     label:(s.lbl||'Four favorites').toUpperCase(),stats:[[s.s1,'Films'],[s.s2,'This year'],[s.s3,'Lists']],
-    poster:media.poster,bg:media.bg||media.poster,crop:media.bg?crop:null,avatar:media.avatar,favs:media.favs||[],stills:media.stills||[]};
+    poster,bg:bg||poster,crop:media.bg&&!pendingArt.bg?.preview?crop:null,avatar:media.avatar,favs:media.favs||[],stills:media.stills||[]};
 }
 // Split on rendered line boundaries so each page stays inside the review area.
 let slide=0,slides=[],paginationKey='';
@@ -255,19 +369,23 @@ function draw(target,style,crop=state.crop){
     d.favs=summaryCovers(state.logs,style,state.month).map(url=>images.get(url));
   }
   // Only refine the full-size export buffer, never moving previews or thumbnails.
-  d.refine=target===canvas;
-  if(target!==canvas&&target!==$('cropView')&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
+  d.refine=target===canvas&&!artBusy();
+  if(target.dataset.style&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
   if(style===state.style&&slides.length)d.split=slides[slide];
   try{X[style](c,d)}finally{c.restore()}
 }
 const reviewStyles=['diary','cardreview','ticket','quote','vertical','sticker','score','duotone'];
-let lastStyle,lastSlide,lastBackdrop,blend,lastStills;
+let lastStyle,lastSlide,lastBackdrop,blend,lastStills,warmTimer;
+const quickView=document.createElement('canvas');
+quickView.width=540;quickView.height=960;quickView.id='quickView';
+quickView.hidden=true;quickView.setAttribute('aria-hidden','true');
+$('frame').append(quickView);
 function transitionPreview(){
   const layer=$('outgoing');
   blend?.cancel();
   layer.hidden=true;
   if(reducedMotion.matches||!layer.animate||!lastStyle)return;
-  layer.getContext('2d').drawImage(canvas,0,0,layer.width,layer.height);
+  layer.getContext('2d').drawImage(quickView.hidden?canvas:quickView,0,0,layer.width,layer.height);
   layer.hidden=false;
   blend=layer.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.035)'}],
     {duration:300,easing:'cubic-bezier(.33,0,.18,1)'});
@@ -285,13 +403,22 @@ function render(){
   $('sh').setAttribute('aria-label',label);
   document.querySelector('#sh .mobileText').lastChild.nodeValue=label;
   // Preview-only blend. Exports read the final pixels directly from the main canvas.
-  if(lastStyle!==state.style||lastSlide!==slide||lastBackdrop!==media.bg||(state.style==='marquee'&&media.stills!==lastStills))transitionPreview();
-  clipped=false;draw(canvas,state.style);prepare();
-  lastStyle=state.style;lastSlide=slide;lastBackdrop=media.bg;lastStills=media.stills;
-  if($('modal').open&&!$('large').hidden){
-    $('fullStory').src=canvas.toDataURL('image/png');
-    reveal($('fullStory'),{opacity:.8,transform:'scale(1.015)'},220);
+  const styleChanged=lastStyle!==state.style||lastSlide!==slide;
+  const backdrop=selectedArt('bg');
+  if(styleChanged||(!artBusy()&&lastBackdrop!==backdrop)||(state.style==='marquee'&&media.stills!==lastStills))transitionPreview();
+  else if(artBusy()&&blend){blend.cancel();$('outgoing').hidden=true}
+  clipped=false;
+  // Display the smaller canvas directly. Never copy preview pixels into an export.
+  const provisional=artBusy();
+  draw(provisional?quickView:canvas,state.style);
+  quickView.hidden=!provisional;canvas.hidden=provisional;
+  if(!provisional)prepare();
+  if(styleChanged||lastBackdrop!==backdrop){
+    clearTimeout(warmTimer);warmTimer=setTimeout(warmNeighbours,350);
   }
+  lastStyle=state.style;lastSlide=slide;lastStills=media.stills;
+  if(!pendingArt.bg||pendingArt.bg.preview)lastBackdrop=backdrop;
+  if($('modal').open&&!$('large').hidden)paintExpanded();
   $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Diary to split it into stories.':
     state.rv&&state.style==='card'?'Choose Card + review to include your review.':
     state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Diary to show it.':'';
@@ -730,7 +857,7 @@ function reposition(im,height,from,zoom,anchor,to){
     cancelAnimationFrame(raf);raf=requestAnimationFrame(paint);
   }
   $('reframe').onclick=()=>{
-    if(!media.bg||loading)return;
+    if(!media.bg||loading||pendingArt.bg)return;
     pointers.clear();
     height=backdropHeights[state.style]||H;
     overlay=usesBackdrop();
@@ -790,7 +917,12 @@ function artwork(){
   $('artTip').textContent=!usesBackdrop()?'This style uses the poster. Try Card + review or Quote to see your backdrop.':
     state.backs.length>1?'Swipe the story to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
-    const strip=$(id);strip.replaceChildren();
+    const strip=$(id);
+    if(strip.artItems===items&&(key==='poster'||strip.portraits===state.portraits)){
+      markArt(key);continue;
+    }
+    strip.artItems=items;strip.portraits=state.portraits;
+    strip.replaceChildren();strip.scrollLeft=0;
     if(!items.length)strip.textContent='No artwork yet';
     items.forEach((src,i)=>{
       const b=document.createElement('button'),img=new Image();
@@ -799,20 +931,18 @@ function artwork(){
       img.alt=(id==='pp'?'Poster ':uploaded?'Your backdrop ':wide?'Landscape backdrop ':'Portrait backdrop ')+(i+1);
       if(wide&&!uploaded)b.className='wideStill';
       img.loading='lazy';
-      img.src=imageUrl(tmdbSize(src,wide?'w300':'w185'));
+      img.decoding='async';img.fetchPriority='low';
+      setImageSource(img,tmdbSize(src,wide?'w300':'w185'),null);
       if(key==='bg'&&state.bg===src&&state.crop)frameThumbnail(img,state.crop);
-      pressed(b,state[key]===src);b.append(img);strip.append(b);
+      const selected=selectedArt(key)===src;
+      pressed(b,selected);b.setAttribute('aria-busy',String(selected&&!!pendingArt[key]));
+      b.append(img);strip.append(b);
       b.onclick=()=>{
-        if(state[key]===src&&media[key]&&!(key==='bg'&&pendingBackdrop)){
+        if(state[key]===src&&media[key]&&!pendingArt[key]){
           if(key==='bg')$('reframe').click();
           return;
         }
-        if(key==='bg')return chooseBackdrop(src);
-        change({poster:src});loadMedia();
-        for(const item of strip.children){
-          pressed(item,item===b);
-          if(key==='bg')frameThumbnail(item.firstElementChild,null);
-        }
+        chooseArt(key,src,img);
       };
     });
   }
@@ -922,49 +1052,52 @@ function download(file){
   const a=document.createElement('a');a.download=file.name;a.href=URL.createObjectURL(file);
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
+// Swiping in the enlarged view shouldn't synchronously encode a 2MP PNG.
+function paintExpanded(){
+  const view=$('largeCanvas');
+  const source=artBusy()?quickView:canvas;
+  if(view.width!==source.width){view.width=source.width;view.height=source.height}
+  view.getContext('2d').drawImage(source,0,0);
+  // Keep a full-quality PNG for long-press saving on mobile.
+  $('fullStory').hidden=true;view.hidden=false;
+}
+let expandedURL;
+function showExpandedFile(file){
+  if(!$('modal').open||$('large').hidden||artBusy())return;
+  const img=$('fullStory');
+  if(expandedURL)URL.revokeObjectURL(expandedURL);
+  const url=expandedURL=URL.createObjectURL(file);
+  img.onload=()=>{
+    if(prepared!==file||expandedURL!==url||artBusy())return;
+    img.hidden=false;$('largeCanvas').hidden=true;
+  };
+  img.src=url;
+}
+$('modal').onclose=()=>{
+  if(expandedURL)URL.revokeObjectURL(expandedURL);
+  expandedURL=null;
+};
 function showDialog(preview){
   $('saveHelp').hidden=true;
   $('info').hidden=preview;$('large').hidden=!preview;
   $('modal').classList.toggle('preview',preview);
-  if(preview){render();$('fullStory').src=canvas.toDataURL('image/png')}
   $('modal').showModal();
+  if(preview)render();
 }
 $('modal').onclick=e=>{if(e.target===$('modal')||e.target.closest('.close'))$('modal').close()};
 $('about').onclick=()=>showDialog(false);
 $('expandBtn').onclick=()=>showDialog(true);
 $('rewatch').onclick=()=>change({rewatch:!state.rewatch});
-// Do not clear the old image during a swipe, or let a slow response win.
-let backdropTask=0;
-async function chooseBackdrop(src){
-  if(!src||request)return;
-  if(loading){change({bg:src,crop:null});loadMedia();artwork();return}
-  const id=++backdropTask,version=generation;
-  const original=state.bg;
-  const task=loadArt(src,state.portraits.includes(src));
-  pendingBackdrop=src;setActions();
-  const image=await task;
-  if(id!==backdropTask||version!==generation)return;
-  pendingBackdrop='';setActions();
-  if(!image)return toast('This backdrop could not load. Try another.');
-  media.bg=image;
-  if(original!==src)change({bg:src,crop:null});
-  else schedule();
-  if(pane==='artwork'){
-    const strip=$('bd');
-    for(const [i,b] of Array.from(strip.children).entries()){
-      const chosen=state.backs[i]===src;pressed(b,chosen);
-      if(b.firstElementChild)frameThumbnail(b.firstElementChild,chosen?state.crop:null);
-      if(chosen)b.scrollIntoView?.({block:'nearest',inline:'center',behavior:reducedMotion.matches?'instant':'smooth'});
-    }
-  }
-}
 function cycleBackdrop(step){
   const images=state.backs;
-  if(loading||request||!usesBackdrop()||images.length<2)return;
-  const index=images.indexOf(pendingBackdrop||state.bg);
-  chooseBackdrop(images[(index+step+images.length)%images.length]);
+  if(request||!usesBackdrop()||images.length<2)return;
+  const index=images.indexOf(selectedArt('bg'));
+  const next=(index+step+images.length)%images.length;
+  const strip=$('bd');
+  const tile=strip.artItems===images?strip.children[next]?.firstElementChild:null;
+  chooseArt('bg',images[next],tile,false,true);
 }
-for(const frame of [$('frame'),$('fullStory')]){
+for(const frame of [$('frame'),$('large')]){
   let swipe,swiped=false;
   frame.onpointerdown=e=>{
     swipe=null;swiped=false;
@@ -990,14 +1123,18 @@ for(const frame of [$('frame'),$('fullStory')]){
 // Prepare the actual file before a share tap to retain transient user activation in Safari.
 let prepared=null,prepareTimer,renderVersion=0;
 function prepare(){
-  if(loading)return;
+  if(loading||artBusy())return;
   const version=++renderVersion;
   prepared=null;clearTimeout(prepareTimer);
   prepareTimer=setTimeout(()=>canvas.toBlob(blob=>{
-    if(blob&&version===renderVersion)prepared=new File([blob],filename('png'),{type:'image/png'});
+    if(blob&&version===renderVersion&&!artBusy()){
+      prepared=new File([blob],filename('png'),{type:'image/png'});
+      showExpandedFile(prepared);
+    }
   }),160);
 }
 function currentFile(ext='png'){
+  if(artBusy())throw Error('Artwork is still loading');
   cancelAnimationFrame(drawId);
   if(prepared&&ext==='png')return prepared;
   render();
@@ -1007,6 +1144,7 @@ function currentFile(ext='png'){
   return new File([bytes],filename(ext),{type});
 }
 async function output(mode){
+  if(artBusy()||loading)return;
   setMenu(false);
   try{
     const file=currentFile(mode==='jpg'?'jpg':'png');

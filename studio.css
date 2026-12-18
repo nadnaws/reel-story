@@ -186,7 +186,7 @@ footer{margin-top:var(--gap);padding-bottom:12px}
 .live i{width:7px;height:7px;background:#67d9a0;border-radius:50%}
 #expandBtn{right:24px;top:17px;color:#efeff3}
 #frame{position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;width:min(calc((100cqh - 112px) * .5625),82cqw,486px);border-radius:14px;overflow:hidden;box-shadow:0 24px 55px #0009,0 0 0 1px #ffffff24;cursor:zoom-in}
-#out{width:100%;height:auto;display:block}
+#out,#quickView{width:100%;height:auto;display:block}
 .dimensions{bottom:20px;gap:9px;font-size:12px;letter-spacing:.15px;font-variant-numeric:tabular-nums}
 .dimensions svg{width:14px;height:14px}
 .dimensions em{width:3px;height:3px;border-radius:50%;background:#77777e}
@@ -194,7 +194,9 @@ dialog{background:#202024;border:1px solid var(--line);color:#f9f9fa;border-radi
 dialog::backdrop{background:#070708d9}
 dialog.preview{background:transparent;border:none}
 .close{position:absolute;right:9px;top:9px;color:white;background:#141416bb;z-index:2}
-#large img{display:block;touch-action:pan-y pinch-zoom;max-width:96vw;max-height:97dvh}
+#large{touch-action:pan-y pinch-zoom}
+#large img,#large canvas{display:block;max-width:96vw;max-height:97dvh}
+#large canvas{width:min(96vw,54.5625dvh);height:auto}
 #info{padding:30px;max-width:440px;line-height:1.65}
 #info h2{font-size:20px}
 #info p{color:#c8c8cb}
@@ -259,7 +261,7 @@ dialog.preview{background:transparent;border:none}
  .stage{height:34dvh;min-height:125px}
 }
 #saveHelp{padding:10px 50px 10px 12px;background:#242427;max-width:400px}
-#saveHelp:not([hidden])+img{max-height:78dvh;margin:auto}
+#saveHelp:not([hidden])~:is(img,canvas){max-width:min(96vw,43.875dvh);max-height:78dvh;margin:auto}
 #rate{touch-action:pan-y}
 #slides{position:absolute;display:flex;align-items:center;gap:12px;bottom:8px;font-size:13px;font-weight:600}
 #slides button{width:40px;height:40px}
@@ -588,3 +590,12 @@ footer{flex-wrap:wrap;gap:0 10px}
 #loggedFilms{padding:0;list-style:none;margin:14px 0}
 #loggedFilms li{border-bottom:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
 #csvLabel{width:fit-content;height:44px}
+
+.strip button[aria-busy=true]{position:relative}
+.strip button[aria-busy=true]::after{
+ content:"";position:absolute;inset:auto 6px 6px auto;width:12px;height:12px;
+ border:2px solid #ffffff80;border-top-color:white;border-radius:50%;box-shadow:0 0 0 3px #0004;
+ animation:spin .8s linear infinite
+}
+.stage:has(#frame[aria-busy=true]) .live i{background:var(--warm)}
+@media(prefers-reduced-motion:reduce){.strip button[aria-busy=true]::after{animation:none}}

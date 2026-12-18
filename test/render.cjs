@@ -27,6 +27,7 @@ for(const id of ['starControl','heartControl']){
   elements[id].height=id==='starControl'?124:80;
 }
 elements.cropView=element('canvas');elements.cropView.width=540;elements.cropView.height=960;
+elements.largeCanvas=element('canvas');elements.largeCanvas.width=1080;elements.largeCanvas.height=1920;
 elements.out=element('canvas');elements.out.width=1080;elements.out.height=1920;
 const dock=element('nav');
 dock.style={setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}};
@@ -426,7 +427,8 @@ const run=source=>vm.runInContext(source,ctx);
   run("state.rv='Most recent edit';change({rating:3});$('undo').click()");
   assert.equal(run('state.rating'),4.5);
   run("$('redo').click()");assert.equal(run('state.rating'),3);
-  run("media={poster,bg,favs:[]};render();prepared=currentFile();change({rv:'Another edit, immediately before sharing.'})");
+  await run('loadMedia()');
+  run("render();prepared=currentFile();change({rv:'Another edit, immediately before sharing.'})");
   await run("output('share')");
   assert.equal(shared.type,'image/png');
   const bytes=Buffer.from(await shared.arrayBuffer());
@@ -623,6 +625,79 @@ const run=source=>vm.runInContext(source,ctx);
   resolveOld({ok:true,json:async()=>({avatar:source})});await oldLookup;
   assert(run("media.avatar===poster&&state.avatar.startsWith('data:')"));
   console.log('Single bold handle, profile avatar lookup, PNG crop, explicit removal and stale lookup handling passed');
+  // Hold back both originals. Selecting a loaded tile must paint its native
+  // thumbnail now, without losing the other layer or making it exportable.
+  {
+    const SavedImage=ctx.Image,images=[];
+    ctx.Image=class{
+      constructor(){
+        const tile=createCanvas(185,278);
+        tile.naturalWidth=185;tile.naturalHeight=278;
+        tile.getContext('2d').fillStyle='#ff2b09';
+        tile.getContext('2d').fillRect(0,0,185,278);
+        tile.removeAttribute=()=>tile.aborted=true;
+        images.push(tile);return tile;
+      }
+    };
+    const root='https://image.tmdb.org/t/p/original/';
+    ctx.nextPoster=root+'new-poster.jpg';ctx.nextStill=root+'new-still.jpg';
+    ctx.extra=root+'extra.jpg';
+    run("state={...sample(),style:'cardreview',posters:[nextPoster,extra],backs:[nextStill,extra],crop:{x:1,y:0,zoom:2}};media={poster,bg,avatar:fixture};loading=false;selectPane('artwork')");
+    const first=el.pp.children[0],second=el.bd.children[0];
+    run("artwork()");assert.equal(first,el.pp.children[0],'reuse strip and its decoded tiles');
+    first.click();
+    const fullPoster=images.at(-1);
+    assert.equal(fullPoster.src,ctx.nextPoster);
+    assert.equal(fullPoster.crossOrigin,'anonymous');
+    assert.equal(first['aria-pressed'],'true');
+    assert.equal(first['aria-busy'],'true');
+    assert.equal(run('data().poster.width'),185);
+    assert(run('media.poster===poster&&media.bg===bg&&media.avatar===fixture'));
+    second.click();
+    const fullStill=images.at(-1);
+    assert.equal(fullStill.src,ctx.nextStill);
+    assert.equal(run('data().crop'),null);
+    assert(run('state.crop.zoom===2&&data().bg.width===185'));
+    assert(el.sh.disabled&&el.png.disabled&&el.reframe.disabled);
+    run('render()');
+    const quick=run('quickView');
+    assert(!quick.hidden&&el.out.hidden);
+    assert(pixel(quick,270,337)[0]>230,'new poster visible before network completion');
+    assert(pixel(quick,35,30)[0]>160,'new backdrop visible before network completion');
+    assert.throws(()=>run("currentFile()"),/still loading/);
+    fullPoster.onload();await settle();
+    assert.equal(run('media.poster'),fullPoster);
+    assert.equal(run('state.poster'),ctx.nextPoster);
+    assert.equal(first['aria-busy'],'false');
+    assert(el.sh.disabled);
+    fullStill.onerror();
+    assert.equal(fullStill.src,'/api/img?u='+encodeURIComponent(ctx.nextStill));
+    fullStill.onload();await settle();
+    assert.equal(run('media.bg'),fullStill);
+    assert(run('state.bg===nextStill&&state.crop===null&&!artBusy()'));
+    assert(!el.sh.disabled);
+    run("render()");
+    assert(quick.hidden&&!el.out.hidden);
+    const finalPNG=await run("currentFile().arrayBuffer()");
+    assert.deepEqual(Buffer.from(finalPNG),el.out.toBuffer('image/png'));
+    el.pp.children[1].click();
+    const superseded=images.at(-1);
+    first.click();await settle();
+    assert(superseded.aborted);
+    assert(run('state.poster===nextPoster&&!artBusy()'));
+    assert.equal(run('media.poster'),fullPoster);
+    el.pp.children[1].click();
+    const failed=images.at(-1);
+    failed.onerror();failed.onerror();await settle();
+    const resized=images.at(-1);
+    assert(resized.src.includes('/w780/'));
+    resized.onerror();resized.onerror();await settle();
+    assert.equal(run('media.poster'),fullPoster);
+    assert.equal(first['aria-pressed'],'true');
+    assert(!el.sh.disabled);
+    ctx.Image=SavedImage;run("selectPane('styles')");
+    console.log('Immediate previews, simultaneous art changes, cancellation, proxy fallback and export guard passed');
+  }
   // Exercise swipe direction, wrap, vertical scroll, cancellation and stale network completions.
   run("cache.set('a',Promise.resolve(bg));cache.set('b',Promise.resolve(poster));state={...sample(),style:'cardreview',bg:'a',backs:['a','b'],crop:{x:0,y:0,zoom:2}};media={poster,bg};loading=false;refresh();render()");
   const drag=async(dx,dy=0)=>{
@@ -632,7 +707,12 @@ const run=source=>vm.runInContext(source,ctx);
   };
   el.modal.showModal=()=>el.modal.open=true;
   el.expandBtn.click();
-  assert(el.fullStory.src.startsWith('data:image/png'));
+  assert(!el.largeCanvas.hidden);
+  assert.deepEqual(pixel(el.largeCanvas,45,55),pixel(el.out,45,55));
+  run("prepared=currentFile();showExpandedFile(prepared)");
+  assert(el.fullStory.src.startsWith('blob:'));el.fullStory.onload();
+  assert(!el.fullStory.hidden&&el.largeCanvas.hidden);
+  el.modal.onclose();
   el.modal.open=false;
   await drag(30,75);assert.equal(run('state.bg'),'a');
   el.frame.onpointerdown(pointer);el.frame.onpointercancel(pointer);

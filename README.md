@@ -31,7 +31,7 @@ Tap a section or slide across the floating bar and release to switch sections. W
 
 ## Frame the backdrop
 
-Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. The Artwork strip uses small previews. The image proxy streams selected originals, with smaller versions as a fallback. Exports stay at 1080 × 1920.
+Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. Tapping a poster or backdrop shows a small preview while the selected original loads. An amber preview dot indicates a pending selection. Share and Export wait for the final artwork and never use the strip thumbnail. The editor loads TMDB images directly with anonymous CORS, falling back to the image proxy and then a smaller source if needed. It warms only adjacent backdrop thumbnails on supported connections and skips this step when the browser signals data saver or 2G. Exports stay at 1080 × 1920.
 
 Swipe left or right across a backdrop-based Story, including its enlarged preview, to cycle through stills. With the Story focused you can also use arrow keys. Switching styles crossfades the preview unless reduced motion is enabled.
 
