@@ -249,17 +249,19 @@
     title.textContent=entry.title;
     const date=new Date(entry.date+'T12:00:00');
     const watched=Number.isNaN(date.getTime())?'':date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
-    meta.textContent=[entry.year,watched&&'Watched '+watched].filter(Boolean).join('  ·  ');
+    meta.textContent=[entry.year,watched].filter(Boolean).join('  ·  ');
+    if(watched)button.setAttribute('aria-label',[entry.title,entry.year,'Watched '+watched,
+      entry.rating&&entry.rating+' out of 5',entry.liked&&'Liked',entry.rewatch&&'Rewatched'].filter(Boolean).join(', '));
     copy.append(title,meta);
     if(entry.rating||entry.liked||entry.rewatch){
       const icons=document.createElement('canvas');
-      icons.width=Math.ceil(ratingWidth(entry,17))+4;icons.height=40;
+      icons.width=Math.ceil(ratingWidth(entry,15))+4;icons.height=34;
       icons.style.width=icons.width/2+'px';
       icons.setAttribute('role','img');
       icons.setAttribute('aria-label',[entry.rating?entry.rating+' out of 5':'',entry.liked?'Liked':'',entry.rewatch?'Rewatched':''].filter(Boolean).join(', '));
-      starRow(icons.getContext('2d'),entry,2,20,17,'left');copy.append(icons);
+      starRow(icons.getContext('2d'),entry,2,17,15,'left');copy.append(icons);
     }
-    const arrow=document.createElement('span');arrow.textContent='›';arrow.className='watchArrow';arrow.setAttribute('aria-hidden','true');
+    const arrow=document.createElement('span');arrow.className='watchArrow';arrow.setAttribute('aria-hidden','true');
     button.append(cover,copy,arrow);
     button.onclick=()=>{
       cancelImport();

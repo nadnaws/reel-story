@@ -234,20 +234,61 @@ dialog.preview{background:transparent;border:none}
 @media(max-height:555px) and (min-width:761px){.stage{position:sticky;top:0;height:100dvh}}
 #mobileNew{display:none}
 #sh .mobileText{display:none}
-@media(max-width:760px){
- /* Paint through the home indicator. Only the controls need safe-area spacing. */
+/* Viewport and safe areas follow the device in both orientations. The width
+   breakpoint below controls the editor layout independently of this shell. */
+@media(max-width:760px),(any-pointer:coarse){
  :root{
   --bg:#131315;
-  --share-gap:max(10px,env(safe-area-inset-bottom,0px));
-  --bottom:calc(9px + 46px + var(--share-gap));
-  overflow:hidden;overscroll-behavior:none
+  --app-height:100%;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  height:100%;min-height:-webkit-fill-available;overflow:hidden;overscroll-behavior:none
  }
- /* Anchor the shell and Share to the same viewport as Safari's bars move. */
- body{position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;padding-bottom:var(--bottom)}
- header{flex:none;padding-top:env(safe-area-inset-top);height:calc(var(--top) + env(safe-area-inset-top))}
+ @supports(height:100dvh){
+  :root{--app-height:100dvh}
+  @media(display-mode:standalone){
+   :root{--app-height:max(100%,100dvh)}
+  }
+ }
+ /* Avoid independently composited fixed layers at the bottom on iOS. */
+ body{
+  position:relative;height:var(--app-height);overflow:hidden;display:flex;flex-direction:column;
+  padding:0 var(--safe-right) var(--bottom,var(--safe-bottom)) var(--safe-left)
+ }
+ header{position:static;flex:none;padding-top:var(--safe-top);height:calc(var(--top) + var(--safe-top))}
  main{flex:1;min-height:0;height:auto}
+ #menu{max-height:calc(100dvh - var(--top) - var(--safe-top) - var(--safe-bottom) - 12px);overflow-y:auto}
+ dialog:not(#welcome){
+  max-height:min(98dvh,calc(100dvh - var(--safe-top) - var(--safe-bottom)));
+  max-width:min(96vw,calc(100vw - var(--safe-left) - var(--safe-right)));
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)
+ }
+ #large canvas,#large img{
+  max-width:min(96vw,calc(100vw - var(--safe-left) - var(--safe-right)));
+  max-height:min(97dvh,calc(100dvh - var(--safe-top) - var(--safe-bottom)))
+ }
+ #large canvas{width:min(96vw,54.5625dvh,calc((100dvh - var(--safe-top) - var(--safe-bottom)) * .5625))}
+}
+@media(min-width:761px) and (any-pointer:coarse){
+ /* Keep the preview in view on wider phones while the controls scroll. */
+ #u,textarea,select,label>input{font-size:16px}
+ .stage{height:auto;position:relative}
+ @media(max-height:600px){
+  :root{--top:54px;--gap:14px;--panel:min(408px,51vw)}
+  aside{overflow-y:auto}
+  .scroll{flex:none;overflow:visible}
+  .live{top:12px;font-size:11px}
+  #expandBtn{top:2px}
+  #frame{width:min(calc((100cqh - 76px)*.5625),74cqw)}
+  .dimensions{bottom:8px;font-size:11px}
+ }
+}
+@media(max-width:760px){
+ :root{--share-gap:max(10px,var(--safe-bottom));--bottom:calc(9px + 46px + var(--share-gap))}
  #mobileNew{display:flex;margin-right:6px}
- #sh{position:fixed;bottom:0;left:0;width:100%;border-radius:0;background:var(--bg);padding:9px 16px var(--share-gap);height:var(--bottom);border:0}
+ #sh{position:absolute;bottom:0;left:0;width:100%;border-radius:0;background:transparent;padding:9px calc(16px + var(--safe-right)) var(--share-gap) calc(16px + var(--safe-left));height:var(--bottom);border:0}
  #sh .mobileText{display:flex;align-items:center;justify-content:center;gap:9px;background:var(--warm);width:100%;color:#1e110c;font-weight:680;font-size:15px;height:46px;border-radius:999px;box-shadow:inset 0 1px 1px #ffe2c178,inset 0 -1px 1px #ac341870,0 4px 18px #ff784219;background-image:linear-gradient(#ffffff1a,transparent)}
  #sh>svg{display:none}
  #sh .mobileText svg{width:19px;height:19px;stroke-width:2}
@@ -461,6 +502,16 @@ body:has(#welcome[open]){overflow:hidden}
 }
 /* Keep the outgoing picker visible only for its fade, outside the modal layer. */
 #welcome.leaving:not([open]){display:block;position:fixed;z-index:7;pointer-events:none}
+@media(max-width:760px),(any-pointer:coarse){
+ #welcome,#welcome.leaving:not([open]){
+  position:absolute;bottom:auto;height:var(--app-height);
+  /* Safari and Home Screen can clip the page at different edges. Match the
+     system tint at both ends, with the glow centered behind the wordmark. */
+  background:linear-gradient(var(--bg),transparent 15%,transparent 80%,var(--bg)),
+   radial-gradient(ellipse 68% 46% at 50% 18%,#63301c47,transparent),
+   radial-gradient(circle,#ffffff09 .85px,transparent 1px) center/19px 19px,var(--bg)
+ }
+}
 /* The intro tap target covers the viewport. Show focus on its logo instead. */
 #opening:focus-visible,#returnIntro:focus-visible{outline:none}
 #opening:focus-visible img,#returnIntro:focus-visible svg{filter:drop-shadow(0 0 9px #ff955c99)}
@@ -514,10 +565,11 @@ body:has(#welcome[open]){overflow:hidden}
 }
 #welcome.picking .wordmark img{width:1.36em}
 #welcome.picking .welcomeContent{flex:none;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
-#welcome.picking #welcomeTitle{font-size:clamp(26px,min(9vw,calc(var(--usable) / 18)),44px);letter-spacing:-.045em}
+#welcome.picking #welcomeTitle{font-size:clamp(26px,min(8.4vw,calc(var(--usable) / 18)),40px);letter-spacing:-.04em}
 #diaryTools{display:flex;align-items:center;justify-content:space-between;margin:calc(1.5 * var(--space)) 0 calc(.75 * var(--space))}
 #diaryTools button{min-height:44px;border-radius:99px;background:var(--shine),#ffffff08;box-shadow:var(--edge)}
-#switchUser{padding:0 14px;min-width:0}
+#diaryTools #switchUser{padding:0 6px 0 2px;min-width:0;background:none;box-shadow:none;gap:6px}
+#switchUser svg{width:16px;color:var(--sub)}
 #openProfile{gap:5px;flex:none;padding-inline:12px;margin-left:auto}
 #diaryTools{gap:6px}
 @media(max-width:360px){#openProfile svg{display:none}#openProfile{margin-right:0}}
@@ -529,20 +581,20 @@ body:has(#welcome[open]){overflow:hidden}
  min-height:calc(4 * (var(--poster-height) + 2 * var(--space)));
  display:grid;place-items:center;margin:0
 }
-.watch{display:flex;width:100%;gap:var(--row-gap);padding:var(--space) 4px;text-align:left;border-radius:15px}
+.watch{display:flex;width:100%;gap:var(--row-gap);padding:var(--space) 2px;text-align:left;border-radius:12px}
 .watch:focus-visible{outline-offset:-2px}
 .watch+.watch{position:relative}
 .watch+.watch::before{
- content:"";position:absolute;top:0;left:calc(4px + var(--poster-height) * 2 / 3 + var(--row-gap));
- right:4px;height:1px;background:#ffffff13
+ content:"";position:absolute;top:0;left:calc(2px + var(--poster-height) * 2 / 3 + var(--row-gap));
+ right:2px;height:1px;background:#ffffff13
 }
 .cover{position:relative;display:grid;place-items:center;aspect-ratio:2/3;height:var(--poster-height);flex:none;overflow:hidden;border-radius:7px;background:#393638;color:#ffa681;font:30px Georgia,serif}
 .cover img{position:absolute;width:100%;height:100%;object-fit:cover;inset:0}
 .watchCopy{display:grid;grid-template-columns:minmax(0,1fr);flex:1;gap:clamp(3px,calc(var(--space) / 2),5px);min-width:0}
-.watchCopy strong{font-size:clamp(16px,4vw,17px);line-height:1.24;letter-spacing:-.35px;overflow-wrap:anywhere}
-.watchCopy small{color:#bab8bf;font-weight:450;font-size:clamp(12px,3vw,13px)}
+.watchCopy strong{font-size:clamp(15px,4.1vw,17px);font-weight:650;line-height:1.18;letter-spacing:-.25px;overflow-wrap:anywhere;text-wrap:pretty}
+.watchCopy small{color:#b7b5bb;font-weight:400;font-size:clamp(12px,3.25vw,13px);line-height:1.3}
 .watchCopy canvas{display:block;max-width:100%;height:auto}
-.watchArrow{color:#a9a5ac;font:26px/1 Arial}
+.watchArrow{width:8px;height:8px;margin:0 5px 0 1px;border-top:1.5px solid;border-right:1.5px solid;transform:rotate(45deg);color:#98959d;flex:none}
 #welcome.picking #skipWelcome{
  flex:none;width:100%;min-height:calc(40px + var(--space));margin-top:calc(1.5 * var(--space));
  background:var(--shine),#343438;box-shadow:var(--edge);color:#fff;font-size:16px
@@ -670,11 +722,34 @@ footer{flex-wrap:wrap;gap:0 10px}
 #outgoing{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #diaryStories{display:flex;gap:9px;margin-top:var(--space)}
 #diaryStories button,#rewatch{border-radius:24px;min-height:44px;background:var(--shine),#ffffff06;box-shadow:var(--edge);font-size:14px}
-#diaryStories button{flex:1 1 auto;gap:7px;letter-spacing:-.2px}
+#diaryStories button{flex:1;gap:6px;letter-spacing:-.2px;font-size:clamp(13px,3.5vw,14px)}
 #diaryStories svg{color:var(--warm);width:16px}
 #diaryStories + #skipWelcome{margin-top:var(--space)}
-#welcome.picking:has(#diaryStories:not([hidden])){--poster-height:clamp(56px,calc(var(--usable) / 10 - 10px),80px);--space:clamp(4px,calc((var(--usable) - 480px) / 38),10px)}
-@media(max-width:350px){#diaryStories button{font-size:13px;gap:4px}}
+/* Keep cover sizing independent of the space available between rows. */
+#welcome.picking:has(#diaryStories:not([hidden])){
+ --room:calc(var(--usable) - var(--install-space,0px));
+ --poster-height:clamp(56px,calc(var(--usable) / 10 - 10px),80px);
+ --space:clamp(5px,calc((var(--room) - 485px) / 20),14px)
+}
+#welcome.picking:has(.installLink:not([hidden])){--install-space:44px}
+@media(max-width:350px){#diaryStories button{font-size:13px;gap:4px;flex:auto}}
+/* In short, wide windows keep the film list beside the actions. */
+@media(min-width:640px) and (max-height:555px){
+ #welcome.picking:has(.watch) .welcomeShell{
+  --space:clamp(5px,calc((var(--usable) - 270px) / 12),12px);
+  padding-inline:max(24px,env(safe-area-inset-left),env(safe-area-inset-right));
+  display:grid;width:min(100%,880px);grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);
+  grid-template-rows:1fr repeat(7,auto) 1fr;column-gap:clamp(20px,4vw,46px)
+ }
+ #welcome.picking:has(.watch) .welcomeShell::before{content:"";grid-area:1/1}
+ #welcome.picking:has(.watch) .welcomeContent{display:contents}
+ #welcome.picking:has(.watch) .wordmark{justify-self:center}
+ #welcome.picking:has(.watch) #welcomeTitle{text-align:center}
+ #welcome.picking:has(.watch) #watchList{grid-column:2;grid-row:1/-1;align-self:center}
+ #diaryStories button{font-size:13px}
+ .watchCopy strong{font-size:15px}
+ .watchCopy small{font-size:12px}
+}
 .rewatchIcon{width:18px;height:18px;vertical-align:middle}
 #loggedFilms .rewatchIcon{width:15px;height:15px;margin-left:7px}
 #rewatch{align-self:end;min-height:46px}
