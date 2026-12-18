@@ -155,6 +155,34 @@
     </span>
     <span class="salutation" aria-hidden="true"><span>Welcome back,</span> <b id="openingUser"></b></span>
   </button>
+  <section id="spotlight" hidden>
+    <div class="spotHead">
+      <div class="wordmark"><img src="assets/mark.svg" alt="">Premiere</div>
+      <button id="spotSkip" type="button">Skip</button>
+    </div>
+    <div id="spotArt" aria-hidden="true">
+      <div id="storyFan"></div>
+      <div class="spotPick">
+        <div class="spotWatch">
+          <img src="assets/poster.jpg" alt="" loading="lazy">
+          <div>Past Lives<small>Celine Song, 2023</small><span id="spotRating"></span></div>
+          <svg><use href="#nextIcon"/></svg>
+        </div>
+        <div class="spotLink"><i class="dots"></i>letterboxd.com/film/past-lives/</div>
+      </div>
+      <span class="spotShare"><svg><use href="#share"/></svg>Share story</span>
+    </div>
+    <div id="spotCopy" aria-live="polite" aria-atomic="true">
+      <h2 id="spotTitle" tabindex="-1"></h2>
+      <p id="spotText"></p>
+      <ul id="spotNews" hidden></ul>
+    </div>
+    <div id="spotSteps" role="group" aria-label="Guide slides"></div>
+    <div class="spotActions">
+      <button id="spotBack" class="flip" type="button" aria-label="Previous slide"><svg><use href="#nextIcon"/></svg></button>
+      <button id="spotNext" type="button" class="continue"><span id="spotLabel"></span><svg><use href="#nextIcon"/></svg></button>
+    </div>
+  </section>
   <div id="welcomeShell" class="welcomeShell">
     <div class="wordmark" id="welcomeBrand"><img src="assets/mark.svg" alt="">Premiere</div>
     <div class="welcomeContent" id="welcomeContent">

@@ -2,6 +2,12 @@
 
 Make a 1080 × 1920 story from a public Letterboxd review, film, list or profile.
 
+## Guide and feature announcements
+
+New visitors can swipe through three short slides or skip straight to setup. Premiere remembers the visit in browser storage. A saved username or an existing story draft identifies returning visitors from before the guide was added.
+
+For a feature release, replace `highlights` in `diary.js` with the main user-facing changes and increment `edition`. Returning visitors see the latest announcement once, after the welcome animation if enabled. New visitors see only the guide. Leave the edition unchanged for fixes, optimizations and routine deployments.
+
 ## Add to Home Screen
 
 Open the HTTPS site and choose **Add to Home Screen** on the welcome screen, under your recent watches or in the editor footer. On Android, confirm the browser’s install prompt or follow the Chrome instructions. On iPhone and iPad, use Safari’s Share menu, choose **Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**.

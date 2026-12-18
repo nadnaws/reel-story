@@ -6,6 +6,124 @@
   const valid=user=>/^[a-z0-9_]{1,40}$/i.test(user);
   const shell=$('welcomeShell'),opening=$('opening'),returnIntro=$('returnIntro');
   let pending,introTimer,activeIntro,exitAnimation;
+  const guide=[
+    ['What’s Premiere?', 'Turn your Letterboxd reviews, lists and profile into Instagram Stories.'],
+    ['Pick a film', 'Enter your username to see recent watches, or paste a Letterboxd link.'],
+    ['Make it yours', 'Choose a style, swipe to change the backdrop, then tap Share story.']
+  ];
+  // Increment only for a feature announcement, independently of deployments.
+  const edition=1;
+  const highlights=[
+    ['Diary stories', 'Share your last four watches or a monthly recap.'],
+    ['Backdrop swipes', 'Swipe on a story to change the artwork.'],
+    ['Marquee', 'Give your profile and four favorites a cinematic layout.']
+  ];
+  const seenKey=demo?'premiere.preview.features':'premiere.features';
+  const spot=$('spotlight');
+  let step=0,newsPending=false,swipe;
+  function featureMarker(write=false){
+    for(const storage of ['localStorage','sessionStorage']){
+      try{
+        if(write){globalThis[storage].setItem(seenKey,String(edition));return}
+        const value=Number(globalThis[storage].getItem(seenKey));
+        if(value>0)return value;
+      }catch{/* Private windows may only allow session storage. */}
+    }
+    return 0;
+  }
+  // Use local sample images and the real templates without reading the user's draft.
+  async function illustrate(){
+    const [poster,bg]=await Promise.all([load('assets/poster.jpg'),load('assets/still.jpg')]);
+    if(spot.hidden)return;
+    const film=sample();
+    const d={...film,type:'review',title:film.ti,user:film.us,year:film.yr,dir:film.dr,
+      date:film.dt,review:film.rv,poster,bg};
+    const fan=$('storyFan');
+    fan.replaceChildren();
+    for(const style of ['vertical','quote','cardreview']){
+      const card=document.createElement('canvas');
+      card.width=288;card.height=512;
+      const c=card.getContext('2d');
+      c.scale(card.width/W,card.height/H);
+      X[style](c,d);fan.append(card);
+    }
+    const rating=document.createElement('canvas');
+    rating.width=226;rating.height=40;
+    starRow(rating.getContext('2d'),d,0,20,17,'left');
+    $('spotRating').replaceChildren(rating);
+  }
+  function showSlide(index){
+    const forward=index>step;
+    step=index;
+    spot.dataset.page=String(step);
+    $('spotTitle').textContent=guide[step][0];
+    $('spotText').textContent=guide[step][1];
+    $('spotBack').hidden=step===0;
+    $('spotLabel').textContent=step===guide.length-1?'Get started':'Next';
+    Array.from($('spotSteps').children).forEach((b,i)=>b.setAttribute('aria-current',String(i===step)));
+    reveal($('spotCopy'),{opacity:0,transform:'translateX('+(forward?16:-16)+'px)'},260);
+  }
+  function showSpot(news){
+    newsPending=false;
+    shell.hidden=true;spot.hidden=false;dialog.scrollTop=0;
+    dialog.setAttribute('aria-labelledby','spotTitle');
+    $('spotSteps').hidden=$('spotSkip').hidden=$('spotText').hidden=news;
+    $('spotNews').hidden=!news;
+    if(news){
+      spot.dataset.page='news';
+      $('spotTitle').textContent='What’s new';
+      $('spotBack').hidden=true;
+      $('spotLabel').textContent='Continue';
+      $('spotNews').replaceChildren();
+      for(const [title,detail] of highlights){
+        const item=document.createElement('li'),name=document.createElement('strong');
+        name.textContent=title;item.append(name,detail);$('spotNews').append(item);
+      }
+    }else{
+      $('spotSteps').replaceChildren();
+      guide.forEach(([title],i)=>{
+        const b=document.createElement('button');
+        b.type='button';b.setAttribute('aria-label','Slide '+(i+1)+' of '+guide.length+', '+title);
+        b.onclick=()=>showSlide(i);$('spotSteps').append(b);
+      });
+      showSlide(0);
+    }
+    $('spotTitle').focus({preventScroll:true});
+    reveal(spot,{opacity:0,transform:'translateY(8px)'},280);
+    featureMarker(true);
+    illustrate();
+  }
+  function dismissSpot(){
+    spot.hidden=true;shell.hidden=false;dialog.scrollTop=0;
+    dialog.setAttribute('aria-labelledby','welcomeTitle');
+    $('welcomeTitle').focus({preventScroll:true});
+    reveal(shell,{opacity:0,transform:'translateY(8px)'},260);
+  }
+  function moveSlide(by){
+    if(spot.dataset.page==='news'||step+by<0||step+by>=guide.length)return;
+    showSlide(step+by);
+  }
+  $('spotNext').onclick=()=>{
+    if(spot.dataset.page==='news'||step===guide.length-1)dismissSpot();
+    else moveSlide(1);
+  };
+  $('spotBack').onclick=()=>moveSlide(-1);
+  $('spotSkip').onclick=dismissSpot;
+  dialog.onkeydown=e=>{
+    if(!spot.hidden&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){
+      e.preventDefault();moveSlide(e.key==='ArrowRight'?1:-1);
+    }
+  };
+  spot.onpointerdown=e=>{
+    swipe=e.isPrimary&&!e.target.closest('button')?e:null;
+  };
+  spot.onpointercancel=()=>{swipe=null};
+  spot.onpointerup=e=>{
+    if(!swipe||swipe.pointerId!==e.pointerId)return;
+    const dx=e.clientX-swipe.clientX,dy=e.clientY-swipe.clientY;
+    swipe=null;
+    if(Math.abs(dx)>Math.max(36,Math.abs(dy)*1.4))moveSlide(dx<0?1:-1);
+  };
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
@@ -14,6 +132,7 @@
     const from=move&&$('openingBrand').getBoundingClientRect();
     activeIntro.hidden=true;activeIntro=null;shell.hidden=false;
     if(!dialog.open)return;
+    if(newsPending)return showSpot(true);
     $('welcomeTitle').focus({preventScroll:true});
     if(first)reveal(shell,{opacity:0,transform:'translateY(6px)'},250);
     if(!move)return;
@@ -44,6 +163,7 @@
   opening.onclick=returnIntro.onclick=()=>finishIntro();
   dialog.oncancel=event=>{
     if(activeIntro){event.preventDefault();finishIntro()}
+    else if(!spot.hidden){event.preventDefault();dismissSpot()}
   };
   reducedMotion.addEventListener?.('change',event=>{
     if(event.matches){finishIntro();finishExit()}
@@ -101,19 +221,21 @@
       input.value=diaryUsername;
     }
     status();list.replaceChildren();$('diaryStories').hidden=true;
-    dialog.scrollTop=0;
+    if(spot.hidden)dialog.scrollTop=0;
     if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
-  function open(launch=false){
+  function open(launch=false,guideNeeded=false){
     finishExit();
     setMenu(false);
     screen(!!diaryUsername);
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
     if(diaryUsername){
       // A launch and the diary fetch run together. Reopening the picker is instant.
       if(launch)startIntro(returnIntro);
       lookup(diaryUsername);
     }
+    if(guideNeeded)showSpot(false);
+    else if(newsPending&&!activeIntro)showSpot(true);
   }
   function watchButton(entry){
     const button=document.createElement('button'),cover=document.createElement('span'),copy=document.createElement('span');
@@ -253,5 +375,21 @@
     if(saved&&valid(saved))setUser(saved);
   }catch{/* Keep manual entry available without persistent storage. */}
   if(demo)$('rememberNote').textContent='Offline preview · Enter @cinephile to try four sample films. Your username is saved in this browser.';
-  if(!demo||location.hash!=='#list')open(true);
+  async function launch(){
+    const seen=featureMarker();
+    // Older installations have no feature marker. Reuse the editor's existing
+    // draft read for guests, without holding up a saved diary or a slow database.
+    let returning=!!(seen||diaryUsername);
+    if(!returning){
+      shell.hidden=true;
+      dialog.showModal();
+      returning=await Promise.race([
+        restoredDraft,new Promise(resolve=>setTimeout(()=>resolve(false),300))
+      ]);
+      if(!dialog.open)return;
+    }
+    newsPending=!!returning&&seen<edition&&highlights.length>0;
+    open(true,!returning);
+  }
+  if(!demo||location.hash!=='#list')launch();
 })();

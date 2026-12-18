@@ -87,21 +87,24 @@ function saveNow(){
   }catch{$('saved').textContent='Storage unavailable'}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&lastTime)saveNow()});
-function openDraft(){
+function openDraft(found){
   try{
     const req=indexedDB.open('premiere-editor',1);
+    req.onerror=req.onblocked=()=>found(false);
     req.onupgradeneeded=()=>req.result.createObjectStore('drafts');
     req.onsuccess=()=>{
       db=req.result;
       const read=db.transaction('drafts').objectStore('drafts').get('current');
+      read.onerror=()=>found(false);
       read.onsuccess=()=>{
+        found(!!read.result);
         if(lastTime){persist();return}
         const d=read.result;
         if(!d||request||$('u').value!==sampleUrl||!['review','film','list','profile','summary'].includes(d.ty))return;
         state={...blank(),...d};ensureStyle();sync();$('saved').textContent='Saved on this device';
       };
     };
-  }catch{}
+  }catch{found(false)}
 }
 function imageUrl(src){
   if(!src||src.startsWith('data:image/')||src==='assets/poster.jpg'||src==='assets/still.jpg')return src;
@@ -1177,4 +1180,6 @@ document.addEventListener('focusin',e=>{
   setTimeout(()=>{if(document.activeElement===e.target)e.target.scrollIntoView({block:'nearest'})},260);
 });
 document.addEventListener('focusout',()=>document.body.classList.remove('editingText'));
-sync();openDraft();
+sync();
+// Identify existing visitors who used the editor without saving a username.
+const restoredDraft=new Promise(openDraft);
