@@ -233,11 +233,11 @@ X.quote=function(c,D){bgImage(c,D,0,0,W,H);c.fillStyle='rgba(0,0,0,.2)';c.fillRe
  if(D.review){var s=fit(c,D.review,RV.fam,RV.st('400'),RV.sz([88,76,64,54]),900,5),lh=s*1.32,n=Math.min(5,lines(c,D.review,900).length);c.fillStyle='#f6f3ee';c.font=RV.st('400')+' '+s+'px '+RV.fam;c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=22;para(c,D.review,W/2,1265-(n-1)*lh,900,lh,5);c.shadowColor='transparent';c.shadowBlur=0}
  starRow(c,D,W/2,1385,28,'center');titleLine(c,D,1502,[54,46,40],'#fff');subLine(c,D,1568,42,'rgba(255,255,255,.88)');
  byline(c,D,W/2,1648,'#fff',29,false)};
-function cardArt(c,D,w,h,bottom,review=false){
+function cardArt(c,D,w,h,bottom,neutralFade){
   const x=(W-w)/2,y=bottom-h;
   bgImage(c,D,0,0,W,H);
   c.fillStyle='rgba(0,0,0,.3)';c.fillRect(0,0,W,H);
-  if(review){
+  if(neutralFade){
     // Bring in a neutral scrim just behind the type, keeping the still visible.
     const shade=c.createLinearGradient(0,bottom-340,0,H);
     for(const [at,alpha] of [[0,0],[.16,.08],[.34,.47],[.52,.65],[.8,.67],[1,.56]]){
@@ -248,11 +248,12 @@ function cardArt(c,D,w,h,bottom,review=false){
   posterBox(c,D,x,y,w,h,14,60);
   c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=2;rr(c,x,y,w,h,14);c.stroke();
 }
-X.card=function(c,D){
-  cardArt(c,D,458,679,1099);
+function posterCard(c,D,neutralFade){
+  cardArt(c,D,458,679,1099,neutralFade);
   titleLine(c,D,1200,[56,48,42],'#fff');subLine(c,D,1262,44,'rgba(255,255,255,.9)');
   starRow(c,D,W/2,1348,26,'center');byline(c,D,W/2,1446,'#fff',29,false);
-};
+}
+X.card=(c,D)=>posterCard(c,D,false);
 function cardReviewBox(){
   return {start:1256,bottom:1516,width:864,spacing:1.3,sizes:RV.sz([54,50,46,42,40])};
 }
@@ -283,7 +284,7 @@ function cardQuote(c,text,width){
   }
 }
 X.cardreview=function(c,D){
-  if(!D.review)return X.card(c,D);
+  if(!D.review)return posterCard(c,D,true);
   const {start,bottom,width,spacing,sizes}=cardReviewBox();
   let layout=!D.split&&cardQuote(c,D.review,width);
   if(!layout){

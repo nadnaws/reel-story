@@ -291,12 +291,14 @@ const run=source=>vm.runInContext(source,ctx);
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
   assert.equal(i,16);
-  // A review belongs only on the new card. Empty reviews keep the classic artwork.
+  // The original Poster card ignores review text.
   run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.'};render()");
   const classic=elements.out.toBuffer('image/png');
   assert.match(elements.reviewTip.textContent,/Card \+ review/);
-  run("state.style='cardreview';state.rv='';render()");
+  run("state.rv='';render()");
   assert(classic.equals(elements.out.toBuffer('image/png')));
+  run("state.style='cardreview';render()");
+  assert(!classic.equals(elements.out.toBuffer('image/png')));
   run("applyImport({type:'review',title:'Past Lives',review:'Worth a rewatch.'},'');media={};render()");
   assert.equal(run('state.style'),'cardreview');
   assert.equal(elements.reviewTip.textContent,'');
@@ -323,6 +325,17 @@ const run=source=>vm.runInContext(source,ctx);
     const [red,green,blue]=pixel(elements.out,30,1600);
     assert(red>50&&red<105&&Math.abs(red-blue)<=3&&Math.abs(red-green)<=3);
     assert(pixel(elements.out,30,780)[0]>160);
+    // At the 67% peak, white under the 30% base shade blends to roughly RGB(67,66,66).
+    const peak=pixel(elements.out,30,1688);
+    assert(peak.slice(0,3).every(value=>Math.abs(value-67)<=2));
+    for(ctx.emptyReview of ['','   ']){
+      run("state.rv=emptyReview;render()");
+      assert.deepEqual(pixel(elements.out,30,1688),peak);
+      assert(pixel(elements.out,30,780)[0]>160);
+    }
+    run("state.style='card';render()");
+    assert(pixel(elements.out,30,1688)[0]<15);
+    run("state.style='cardreview'");
     labels.length=0;
     run("state.rv='Some people stay with you, even when they don’t.';render()");
     const quote=labels.filter(t=>t.y>1300&&t.y<1500&&t.x===540);
@@ -346,7 +359,7 @@ const run=source=>vm.runInContext(source,ctx);
     }
     pen.fillText=fill;
   }
-  console.log('Poster card fallback, review import, placement and multi-story export passed');
+  console.log('Card fades, review import, placement and multi-story export passed');
   run("state={...sample(),style:'score',color:'#000000'};media={};render()");
   assert.equal(run('clipped'),false);
   // Text-only artwork fallback, long reviews, and unrated stories must export.
