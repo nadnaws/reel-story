@@ -206,11 +206,33 @@ const run=source=>vm.runInContext(source,ctx);
   {
     const pen=elements.out.getContext('2d'),fill=pen.fillText,labels=[];
     pen.fillText=function(text,x,y,...args){
-      labels.push({text,x,y});return fill.call(this,text,x,y,...args);
+      labels.push({text,x,y,font:this.font,width:this.measureText(text).width});return fill.call(this,text,x,y,...args);
     };
     run("render()");
-    assert(labels.some(({text,x})=>text==='Worth a rewatch.'&&x===540));
+    assert(labels.some(t=>t.text==='“Worth a rewatch.”'&&t.x===540&&t.font.includes('italic')));
     assert.equal(labels.filter(({text})=>text==='on Letterboxd').length,1);
+    // A bright still should stay visible through the neutral fade. Keep both
+    // the poster and the attribution clear of the Instagram story controls.
+    ctx.whiteStill=createCanvas(1080,1920);
+    const white=ctx.whiteStill.getContext('2d');
+    white.fillStyle='#fff';white.fillRect(0,0,1080,1920);
+    labels.length=0;
+    run("state={...sample(),ty:'review',style:'cardreview',rv:'“Worth a rewatch.”'};media={bg:whiteStill,avatar:poster};render()");
+    // The fallback initial sits 0.93 poster widths below the poster's top.
+    const posterTop=labels.find(t=>t.text==='P').y-458*.93;
+    assert(posterTop>=400&&posterTop<=430);
+    assert(labels.some(t=>t.text==='“Worth a rewatch.”'&&t.y>1400));
+    assert(labels.some(t=>t.text==='@cinephile'&&t.y<1600));
+    const [red,green,blue]=pixel(elements.out,30,1600);
+    assert(red>50&&red<105&&Math.abs(red-blue)<=3&&Math.abs(red-green)<=3);
+    assert(pixel(elements.out,30,780)[0]>160);
+    labels.length=0;
+    run("state.rv='Some people stay with you, even when they don’t.';render()");
+    const quote=labels.filter(t=>t.y>1300&&t.y<1500&&t.x===540);
+    assert.equal(quote.length,2);
+    assert.equal(quote.map(t=>t.text).join(' '),'“Some people stay with you, even when they don’t.”');
+    assert(Math.abs(quote[0].width-quote[1].width)<250);
+    assert(quote.every(t=>t.width<=864));
     run("state={...sample(),style:'cardreview',rv:'Every scene stayed with me. '.repeat(40)};media={poster,bg,avatar:poster}");
     for(const font of ['serif','sans','mono']){
       ctx.font=font;
@@ -220,7 +242,7 @@ const run=source=>vm.runInContext(source,ctx);
       labels.length=0;
       run("showSlide(1);render()");
       assert.match(run("filename('png')"),/-2-of-/);
-      assert.deepEqual(labels.filter(t=>t.x===540&&t.y>=1180&&t.y<=1440).map(t=>t.text),
+      assert.deepEqual(labels.filter(t=>t.x===540&&t.y>=1256&&t.y<=1516).map(t=>t.text),
         Array.from(run("slides[1].rows")));
       assert(labels.some(t=>t.text==='2  /  '+run('slides.length')));
       assert(labels.every(t=>t.y<1700));

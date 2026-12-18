@@ -159,11 +159,18 @@ X.quote=function(c,D){bgImage(c,D,0,0,W,H);c.fillStyle='rgba(0,0,0,.2)';c.fillRe
  if(D.review){var s=fit(c,D.review,RV.fam,RV.st('400'),RV.sz([88,76,64,54]),900,5),lh=s*1.32,n=Math.min(5,lines(c,D.review,900).length);c.fillStyle='#f6f3ee';c.font=RV.st('400')+' '+s+'px '+RV.fam;c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=22;para(c,D.review,W/2,1265-(n-1)*lh,900,lh,5);c.shadowColor='transparent';c.shadowBlur=0}
  starRow(c,D,W/2,1385,28,'center');titleLine(c,D,1502,[54,46,40],'#fff');subLine(c,D,1568,42,'rgba(255,255,255,.88)');
  byline(c,D,W/2,1648,'#fff',29,false)};
-function cardArt(c,D,w,h,bottom){
+function cardArt(c,D,w,h,bottom,review=false){
   const x=(W-w)/2,y=bottom-h;
   bgImage(c,D,0,0,W,H);
   c.fillStyle='rgba(0,0,0,.3)';c.fillRect(0,0,W,H);
-  fade(c,bottom-539,bottom+301,'3,8,22',0,.97);
+  if(review){
+    // Bring in a neutral scrim just behind the type, keeping the still visible.
+    const shade=c.createLinearGradient(0,bottom-340,0,H);
+    for(const [at,alpha] of [[0,0],[.16,.08],[.34,.47],[.52,.65],[.8,.67],[1,.56]]){
+      shade.addColorStop(at,'rgba(12,11,10,'+alpha+')');
+    }
+    c.fillStyle=shade;c.fillRect(0,0,W,H);
+  }else fade(c,bottom-539,bottom+301,'3,8,22',0,.97);
   posterBox(c,D,x,y,w,h,14,60);
   c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=2;rr(c,x,y,w,h,14);c.stroke();
 }
@@ -173,32 +180,72 @@ X.card=function(c,D){
   starRow(c,D,W/2,1348,26,'center');byline(c,D,W/2,1446,'#fff',29,false);
 };
 function cardReviewBox(){
-  return {start:1180,bottom:1440,width:864,spacing:1.3,sizes:RV.sz([54,50,46,42,40])};
+  return {start:1256,bottom:1516,width:864,spacing:1.3,sizes:RV.sz([54,50,46,42,40])};
+}
+// Fit a short reaction on one line, or balance the two lines around the center.
+// Let the normal review renderer handle longer posts and intentional line breaks.
+function cardQuote(c,text,width){
+  if(text.includes('\n'))return;
+  const quote=/^["“«「]/.test(text)?text:'“'+text+'”';
+  const sizes=RV.sz([60,56,52]);
+  for(const size of sizes){
+    c.font=RV.st('italic 400')+' '+size+'px '+RV.fam;
+    if(c.measureText(quote).width<=width)return {rows:[quote],lh:0};
+  }
+  const words=quote.split(/\s+/);
+  if(words.length<2||c.measureText(quote).width>width*2+sizes[2])return;
+  for(const size of sizes){
+    c.font=RV.st('italic 400')+' '+size+'px '+RV.fam;
+    let rows,delta=Infinity;
+    for(let i=1;i<words.length;i++){
+      const a=words.slice(0,i).join(' '),b=words.slice(i).join(' ');
+      const left=c.measureText(a).width,right=c.measureText(b).width;
+      if(left>width)break;
+      if(right<=width&&Math.abs(left-right)<delta){
+        delta=Math.abs(left-right);rows=[a,b];
+      }
+    }
+    if(rows)return {rows,lh:size*1.2};
+  }
 }
 X.cardreview=function(c,D){
   if(!D.review)return X.card(c,D);
   const {start,bottom,width,spacing,sizes}=cardReviewBox();
-  const f=D.split||fitBox(c,D.review,RV.fam,RV.st('400'),sizes,width,start,bottom,spacing);
-  const rows=f.rows||lines(c,D.review,width).slice(0,f.n);
-  // Keep the review centered and move the artwork up as more lines are needed.
-  const span=(rows.length-1)*f.lh,first=(start+bottom-span)/2+(D.avatar?0:40);
+  let layout=!D.split&&cardQuote(c,D.review,width);
+  if(!layout){
+    const f=D.split||fitBox(c,D.review,RV.fam,RV.st('400'),sizes,width,start,bottom,spacing);
+    c.font=RV.st('400')+' '+f.s+'px '+RV.fam;
+    layout={rows:f.rows||lines(c,D.review,width).slice(0,f.n),lh:f.lh};
+  }
+  const {rows,lh}=layout,reviewFont=c.font;
+  // Reserve room for the story header and reply bar on the 1080 x 1920 export.
+  const span=(rows.length-1)*lh,first=Math.min(1448-span/2,bottom-span);
   const rated=D.rating||D.liked,details=sub(D);
-  const titleY=first-100-(rated?82:0)-(details?60:0);
-  const w=Math.min(458,Math.floor((titleY-90-220)/1.5));
-  cardArt(c,D,w,Math.round(w*1.5),titleY-90);
+  const titleY=first-116-(rated?84:0)-(details?60:0);
+  const posterBottom=titleY-90;
+  const w=Math.min(458,Math.floor((posterBottom-336)/1.5));
+  cardArt(c,D,w,Math.round(w*1.5),posterBottom,true);
+  c.save();
+  c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=12;c.shadowOffsetY=3;
   titleLine(c,D,titleY,[56,48,42],'#fff');
-  if(details)subLine(c,D,titleY+60,42,'rgba(255,255,255,.9)');
-  if(rated)starRow(c,D,W/2,first-100,26,'center');
-  c.font=RV.st('400')+' '+f.s+'px '+RV.fam;c.fillStyle='#f6f3ee';c.textAlign='center';
-  rows.forEach((row,i)=>c.fillText(row,W/2,first+i*f.lh));
-  const bylineY=first+span+(D.avatar?102:32);
-  byline(c,D,W/2,bylineY,'#fff',29,false);
-  const footer=bylineY+119,muted='rgba(255,255,255,.62)';
-  lbx(c,W/2,footer,muted,24,'center');
+  if(details)subLine(c,D,titleY+60,40,'rgba(255,255,255,.88)');
+  if(rated)starRow(c,D,W/2,first-116,26,'center');
+  c.font=reviewFont;c.fillStyle='#fffaf3';c.textAlign='center';
+  rows.forEach((row,i)=>c.fillText(row,W/2,first+i*lh));
+
+  const creditY=first+span+94;
+  c.font='600 32px '+IN;
+  const handle=oneLine(c,'@'+D.user,720);
+  const handleX=W/2+(D.avatar?36:0); // 56px portrait plus a 16px gap
+  if(D.avatar)circ(c,D.avatar,handleX-c.measureText(handle).width/2-44,creditY,28,null);
+  c.fillStyle='#fff';c.fillText(handle,handleX,creditY+11);
+  const footer=creditY+66;
+  lbx(c,W/2,footer,'rgba(255,255,255,.75)',24,'center');
   if(D.split){
     c.textAlign='right';c.font='600 28px '+IN;
-    c.fillText(f.index+'  /  '+f.total,972,footer);
+    c.fillText(D.split.index+'  /  '+D.split.total,972,footer);
   }
+  c.restore();
 };
 function bdStyle(P){return function(c,D){c.fillStyle='#040507';c.fillRect(0,0,W,H);bgImage(c,D,0,0,W,P.h);fade(c,P.f0,P.f1,'4,5,7',0,1);
  starRow(c,D,W/2,P.sy,P.R,'center');titleLine(c,D,P.ty,[P.ts,52,44],'#fff');subLine(c,D,P.ty+P.sd,P.ss,'rgba(255,255,255,.9)');
