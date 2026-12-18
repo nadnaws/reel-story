@@ -16,7 +16,7 @@
   const highlights=[
     ['Diary', 'See your watch date circled beside a taped-in poster.'],
     ['Handwriting', 'Choose Hand under Review to write on the lines of your diary.'],
-    ['Vertical', 'Frame your poster with a sideways film title and a short quote.']
+    [films.vertical, 'Frame your poster with a sideways film title and a short quote.']
   ];
   const seenKey=demo?'premiere.preview.features':'premiere.features';
   const spot=$('spotlight');

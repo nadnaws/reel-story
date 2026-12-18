@@ -102,9 +102,13 @@ const run=source=>vm.runInContext(source,ctx);
   console.log('Dock dragging, cancellation, vertical gestures, arrow keys, list sections and reduced motion passed');
   // Model the strip at phone width. Browsing and selecting are separate.
   const rail=elements.rail,tiles=rail.children;
-  assert.equal(tiles.length,12);
+  assert.deepEqual(tiles.map(tile=>tile['aria-label']),[
+    'Spotlight','Diary','Ticket','Spine','Score','Quote','Tint','Inset','Cover','Still','Minimal'
+  ]);
+  assert.equal(tiles[0]['aria-pressed'],'true');
+  assert.equal(run('state.style'),tiles[0].dataset.style);
   assert.equal(elements.all,undefined);
-  Object.assign(rail,{clientWidth:390,scrollWidth:1232,firstElementChild:tiles[0],
+  Object.assign(rail,{clientWidth:390,scrollWidth:tiles.length*100+32,firstElementChild:tiles[0],
     scrollTo({left,behavior}){
       this.scrollLeft=Math.max(0,Math.min(left,this.scrollWidth-this.clientWidth));
       this.behavior=behavior;this.onscroll();
@@ -114,7 +118,7 @@ const run=source=>vm.runInContext(source,ctx);
   tiles.forEach((tile,i)=>Object.assign(tile,{offsetLeft:22+i*100,offsetWidth:88}));
   rail.onscroll();assert(elements.prev.disabled);
   elements.next.click();assert.equal(rail.scrollLeft,200);
-  assert.equal(run('state.style'),'diary');
+  assert.equal(run('state.style'),'cardreview');
   elements.prev.click();assert.equal(rail.scrollLeft,0);
   const score=tiles.find(tile=>tile.dataset.style==='score');
   score.click();
@@ -126,10 +130,10 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(run('state.style'),'backdrop2');assert(elements.next.disabled);
   assert.equal(rail.behavior,'smooth');
   press(tiles.at(-1),'Home');assert.equal(rail.scrollLeft,0);
-  press(tiles[0],'ArrowRight');assert.equal(run('state.style'),'card');
-  press(tiles[1],'ArrowRight');assert.equal(run('state.style'),'cardreview');
-  press(tiles[2],'ArrowLeft');assert.equal(run('state.style'),'card');
-  press(tiles[1],'ArrowLeft');assert.equal(run('state.style'),'diary');
+  press(tiles[0],'ArrowRight');assert.equal(run('state.style'),'diary');
+  press(tiles[1],'ArrowRight');assert.equal(run('state.style'),'ticket');
+  press(tiles[2],'ArrowLeft');assert.equal(run('state.style'),'diary');
+  press(tiles[1],'ArrowLeft');assert.equal(run('state.style'),'cardreview');
   motion.matches=true;
   delete rail.clientWidth;
   run("state.ty='list';ensureStyle();refresh()");
@@ -253,7 +257,7 @@ const run=source=>vm.runInContext(source,ctx);
     reframe.click();elements.cropReset.click();drag();apply.click();
     assert.equal(run('state.crop.x'),1);
     assert.equal(run('state.crop.zoom'),1);
-    for(const style of ['card','cardreview','quote','ticket','score','backdrop','backdrop2','sticker']){
+    for(const style of ['cardreview','quote','ticket','score','backdrop','backdrop2','sticker']){
       ctx.styleKey=style;
       run('state.style=styleKey;render()');
       const [r,g,b]=color();
@@ -300,14 +304,14 @@ const run=source=>vm.runInContext(source,ctx);
     if(ctx.key==='diary'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
-  assert.equal(i,17);
+  assert.equal(i,16);
   // A watch in the first week of January crosses a calendar year on the diary.
   {
     const pen=elements.out.getContext('2d'),fill=pen.fillText,labels=[];
     pen.fillText=function(text,x,y,...args){
       labels.push({text,x,y,font:this.font});return fill.call(this,text,x,y,...args);
     };
-    run("state={...sample(),dt:'2026-01-01'};refresh();render()");
+    run("state={...sample(),style:'diary',dt:'2026-01-01'};refresh();render()");
     assert.deepEqual(labels.filter(t=>t.y===777).slice(-7).map(t=>t.text),['29','30','31','1','2','3','4']);
     assert(labels.some(t=>t.text.includes('Some people')&&t.font.includes('Bradley Hand')));
     const hand=elements.fonts.children.find(b=>b.dataset.f==='hand');
@@ -327,14 +331,17 @@ const run=source=>vm.runInContext(source,ctx);
     assert.equal(run('state.diaryFont'),'mono');
     pen.fillText=fill;
   }
-  // The original Poster card ignores review text.
-  run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.'};render()");
-  const classic=elements.out.toBuffer('image/png');
-  assert.match(elements.reviewTip.textContent,/Card \+ review/);
+  // Old Poster card drafts open in Spotlight with the same art, rating and review.
+  run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.',crop:{x:.7,y:.3,zoom:1.1}}");
+  const draft=run('JSON.stringify(state)');
+  run("ensureStyle();render()");
+  assert.equal(run('state.style'),'cardreview');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(state)')),{...JSON.parse(draft),style:'cardreview'});
+  assert.equal(elements.reviewTip.textContent,'');
+  const withText=elements.out.toBuffer('image/png');
   run("state.rv='';render()");
-  assert(classic.equals(elements.out.toBuffer('image/png')));
-  run("state.style='cardreview';render()");
-  assert(!classic.equals(elements.out.toBuffer('image/png')));
+  assert(!withText.equals(elements.out.toBuffer('image/png')));
+  run("state.style='poster'");
   run("applyImport({type:'review',title:'Past Lives',review:'Worth a rewatch.'},'');media={};render()");
   assert.equal(run('state.style'),'cardreview');
   assert.equal(elements.reviewTip.textContent,'');
@@ -369,9 +376,6 @@ const run=source=>vm.runInContext(source,ctx);
       assert.deepEqual(pixel(elements.out,30,1688),peak);
       assert(pixel(elements.out,30,780)[0]>160);
     }
-    run("state.style='card';render()");
-    assert(pixel(elements.out,30,1688)[0]<15);
-    run("state.style='cardreview'");
     labels.length=0;
     run("state.rv='Some people stay with you, even when they don’t.';render()");
     const quote=labels.filter(t=>t.y>1300&&t.y<1500&&t.x===540);
@@ -395,7 +399,7 @@ const run=source=>vm.runInContext(source,ctx);
     }
     pen.fillText=fill;
   }
-  console.log('Card fades, review import, placement and multi-story export passed');
+  console.log('Spotlight fades, review import, placement and multi-story export passed');
   run("state={...sample(),style:'score',color:'#000000'};media={};render()");
   assert.equal(run('clipped'),false);
   // Text-only artwork fallback, long reviews, and unrated stories must export.
@@ -423,15 +427,15 @@ const run=source=>vm.runInContext(source,ctx);
   }
   run("state.ty='list';state.style='paper';ensureStyle()");
   assert.equal(run('state.style'),'paper');
-  for(const retired of ['gallery','credits','cinema']){
+  for(const retired of ['gallery','credits','cinema','card']){
     ctx.retired=retired;
     assert(!keys.includes(retired));
     assert.equal(run('typeof X[retired]'),'undefined');
     run("state={...sample(),ty:'review',style:retired,rv:'Saved review'};ensureStyle();render()");
-    assert.equal(run('state.style'),'diary');
+    assert.equal(run('state.style'),'cardreview');
     assert.equal(run('state.rv'),'Saved review');
   }
-  run("state=sample();sync();media={poster,bg,favs:[]};state.rv='Very long words '.repeat(90);render()");
+  run("state={...sample(),style:'diary'};sync();media={poster,bg,favs:[]};state.rv='Very long words '.repeat(90);render()");
   assert.equal(run('clipped'),false);
   assert(run('slides.length')>1);
   assert.equal(run("slides.flatMap(x=>x.rows).join(' ')"),run('state.rv.trim()'));
@@ -841,5 +845,5 @@ const run=source=>vm.runInContext(source,ctx);
   assert.throws(()=>run("parseDiaryCSV('Review,Date\\ntext,2026',[])"));
   console.log('Swipes, crossfades, rewatch, two recap actions, month selection and CSV parsing passed');
 
-  console.log('19 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
+  console.log('18 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

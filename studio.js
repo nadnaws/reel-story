@@ -1,5 +1,12 @@
 'use strict';
-const films={diary:'Diary',card:'Poster card',cardreview:'Card + review',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
+// Picker order doubles as the default for new stories and retired styles.
+// Keep the saved keys stable when changing the labels.
+const films={
+  cardreview:'Spotlight',diary:'Diary',ticket:'Ticket',vertical:'Spine',
+  score:'Score',quote:'Quote',duotone:'Tint',sticker:'Inset',
+  poster:'Cover',backdrop:'Still',backdrop2:'Minimal'
+};
+const firstFilm=Object.keys(films)[0];
 const profiles={editorial:'Editorial',marquee:'Marquee'};
 const summaries={lastfour:'Last four',monthly:'Monthly recap'};
 const lists={collection:'Collection',ranked:'Ranked',paper:'Paper'};
@@ -22,7 +29,7 @@ const sampleUrl='https://letterboxd.com/film/past-lives/';
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 function blank(){
   return {url:'',ty:'review',ti:'',us:'',yr:'',dr:'',dt:today(),rv:'',it:'',s1:'',s2:'',s3:'',lbl:'',
-    liked:false,rewatch:false,rating:0,logs:[],month:'',font:'serif',diaryFont:'hand',style:'diary',color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[],stills:[]};
+    liked:false,rewatch:false,rating:0,logs:[],month:'',font:'serif',diaryFont:'hand',style:firstFilm,color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[],stills:[]};
 }
 function sample(){
   return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,liked:true,
@@ -378,7 +385,7 @@ function draw(target,style,crop=state.crop){
   if(style===state.style&&slides.length)d.split=slides[slide];
   try{X[style](c,d)}finally{c.restore()}
 }
-const reviewStyles=['diary','cardreview','ticket','quote','vertical','sticker','score','duotone'];
+const reviewStyles=['cardreview','diary','ticket','vertical','score','quote','duotone','sticker'];
 let lastStyle,lastSlide,lastBackdrop,blend,lastStills,warmTimer;
 const quickView=document.createElement('canvas');
 quickView.width=540;quickView.height=960;quickView.id='quickView';
@@ -424,7 +431,6 @@ function render(){
   if(!pendingArt.bg||pendingArt.bg.preview)lastBackdrop=backdrop;
   if($('modal').open&&!$('large').hidden)paintExpanded();
   $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Diary to split it into stories.':
-    state.rv&&state.style==='card'?'Choose Card + review to include your review.':
     state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Diary to show it.':'';
   canvas.setAttribute('aria-label',data().title+' — '+templates()[state.style]+' story preview');
 }
@@ -921,7 +927,7 @@ function reposition(im,height,from,zoom,anchor,to){
 })();
 function artwork(){
   $('remove').hidden=!state.avatar;
-  $('artTip').textContent=!usesBackdrop()?'This style uses the poster. Try Card + review or Quote to see your backdrop.':
+  $('artTip').textContent=!usesBackdrop()?`This style uses the poster. Try ${films.cardreview} or ${films.quote} to see your backdrop.`:
     state.backs.length>1?'Swipe the story to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
     const strip=$(id);
@@ -998,7 +1004,7 @@ function applyImport(j,url){
     posters:j.posters||[],backs:j.backdrops||[],portraits:j.portraits||[],favorites:j.posters4||[],stills:j.stills||[],style:state.style,color:state.color,font:state.font,diaryFont:state.diaryFont};
   if(d.ty==='summary')d.style=j.style;
   if(d.ty==='list')d.style='collection';
-  if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style='diary';
+  if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style=firstFilm;
   d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
   if(d.poster&&!d.posters.includes(d.poster))d.posters=[d.poster,...d.posters];
   remember();state=d;ensureStyle();sync();selectPane('styles');persist();
