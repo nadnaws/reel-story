@@ -84,13 +84,14 @@ function listFilmTitles(html){
   return titles;
 }
 const LANGS = 'en,null,hi,ta,te,ml,kn,bn,mr,pa,ur,ko,ja,zh,fr,es,de,it,pt,ru,tr,ar,th,id,pl,nl,sv,da,no,fi,el,he,fa,vi,cs,hu,ro,uk';
-async function tmdb(title, year, id) {
+async function tmdb(title, year, id, profile=false) {
   const k = process.env.TMDB_KEY;
   if (!k) return { status: 'TMDB_KEY is not set' };
   if (!title && !id) return { status: 'no title' };
   const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(4000)})).json();
   let f = null, s = {};
-  if (id) { const d = await j('/movie/' + id); if (d && d.id) f = d; }
+  if (id && profile) f={id};
+  else if (id) { const d = await j('/movie/' + id); if (d && d.id) f = d; }
   if (!f) {
     const q = '/search/movie?query=' + encodeURIComponent(title);
     s = await j(q + (year ? '&year=' + year : ''));
@@ -100,7 +101,7 @@ async function tmdb(title, year, id) {
   if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
   const [im, cr] = await Promise.all([
     j('/movie/' + f.id + '/images?include_image_language=' + LANGS).catch(() => ({})),
-    j('/movie/' + f.id + '/credits').catch(() => ({}))
+    profile ? {} : j('/movie/' + f.id + '/credits').catch(() => ({}))
   ]);
   const B = 'https://image.tmdb.org/t/p/';
   const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
@@ -117,6 +118,7 @@ async function tmdb(title, year, id) {
   const portraits=ranked([...stills.filter(vertical),...photos.filter(x=>
     vertical(x)&&x.iso_639_1===null&&url(x.file_path)!==posters[0])],8);
   const wide=ranked(stills.filter(x=>!vertical(x)&&!portraits.includes(url(x.file_path))),30);
+  if(profile)return {poster:posters[0]||'',still:wide[0]?.replace('/original/','/w1280/')||''};
   return {status:'ok',director,year:(f.release_date||'').slice(0,4),poster:posters[0],
     posters,portraits,backdrops:[...portraits,...wide]};
 }
@@ -135,6 +137,7 @@ async function feed(user) {
     return {
       link: field(x, 'link'), title: field(x, 'letterboxd:filmTitle'), year: field(x, 'letterboxd:filmYear'),
       rating: Math.max(0,Math.min(5,+field(x, 'letterboxd:memberRating') || 0)), liked: /yes/i.test(field(x, 'letterboxd:memberLike')),
+      rewatch: /^yes$/i.test(field(x,'letterboxd:rewatch')),
       date: field(x, 'letterboxd:watchedDate'), tmdb: field(x, 'tmdb:movieId'),
       img: (d.match(/<img[^>]+src="([^"]+)"/) || [])[1] || '', review: /^Watched on [^\n]+$/i.test(text) ? '' : text
     };
@@ -163,11 +166,14 @@ async function recentWatches(user, res) {
     seen.add(link.url);
     entries.push({
       url:link.url, title:item.title, year:item.year, date:item.date, review:item.review,
-      rating:item.rating, liked:item.liked, poster:item.img, ...(avatar ? {avatar} : {})
+      rating:item.rating, liked:item.liked, ...(item.rewatch ? {rewatch:true} : {}), poster:item.img, ...(avatar ? {avatar} : {})
     });
   }
   entries.sort((a,b)=>b.date.localeCompare(a.date));
-  return res.status(200).json({user,entries:entries.slice(0,4)});
+  // Keep the picker at four. Recaps need the other dates, not their review text.
+  const watches=entries.filter(e=>/^\d{4}-\d\d-\d\d$/.test(e.date))
+    .map(({title,year,date,rating,liked,rewatch,poster})=>({title,year,date,rating,liked,rewatch,poster}));
+  return res.status(200).json({user,entries:entries.slice(0,4),watches});
 }
 async function expand(u) {
   const signal = AbortSignal.timeout(4500);
@@ -185,6 +191,15 @@ async function expand(u) {
     } catch { return ''; }
   }
   return '';
+}
+async function profileArt(titles,entries=[]){
+  return Promise.all(titles.map(async (title,i)=>{
+    const entry=entries[i];
+    const id=/^\d+$/.test(entry?.tmdb)?entry.tmdb:'';
+    const year=entry?.year||title.match(/\((\d{4})\)$/)?.[1]||'';
+    try{return await tmdb(title.replace(/\s+\(\d{4}\)$/,''),year,id,true)}
+    catch{return {}}
+  }));
 }
 async function posterFor(t) {
   const k = process.env.TMDB_KEY; if (!k || !t) return '';
@@ -242,6 +257,10 @@ module.exports = async (req, res) => {
     if (req.query.recent !== undefined) return await recentWatches(req.query.recent, res);
     if (req.query.titles) {
       const t = String(req.query.titles).split('|').slice(0, 4);
+      if(req.query.profile==='1'){
+        const art=await profileArt(t);
+        return res.status(200).json({posters:art.map(a=>a.poster||''),stills:art.map(a=>a.still||'')});
+      }
       return res.status(200).json({ posters: await Promise.all(t.map(posterFor)) });
     }
     let u = String(req.query.url || '').trim();
@@ -262,6 +281,7 @@ module.exports = async (req, res) => {
       out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
       if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h);
         out.date = dateOf(h);
+        out.rewatch = /<title\b[^>]*>[^<]*\brewatched by\b|<small class="context">\s*Rewatched by\b/i.test(h);
         out.liked = /\bicon-liked\b/.test(h); }
       if (p.type === 'review' && (blocked || !out.date || (!out.rating && !out.review))) {
         try {
@@ -270,6 +290,7 @@ module.exports = async (req, res) => {
           const it = diary.items.find(e => parse(e.link)?.url === p.url);
           if (it) {
             out.title = it.title; out.year = it.year || out.year; out.rating = it.rating || out.rating; out.liked = it.liked || out.liked;
+            out.rewatch = it.rewatch || out.rewatch;
             out.review = it.review || out.review; out.date = it.date || out.date; out.tmdbId = it.tmdb; out.feedImg = it.img; out.source = 'feed';
           }
         } catch (e) {}
@@ -289,17 +310,17 @@ module.exports = async (req, res) => {
       out.title = nm || '@' + p.user; out.items = names(h, 4);
       out.avatar = profileAvatar(h);
       out.stats = statsOf(h);
-      const [posters,diary] = await Promise.all([
-        Promise.all(out.items.map(posterFor)),
-        !out.avatar || !out.items.length ? feed(p.user).catch(()=>null) : null
-      ]);
-      out.posters4 = posters;
+      const diary=!out.avatar||!out.items.length?await feed(p.user).catch(()=>null):null;
+      let picks=[];
       if (!out.avatar && diary) out.avatar = diary.avatar;
       if (!out.items.length && diary) {
         const seen = new Set(), pick = [];
         for (const e of diary.items) if (!seen.has(e.title) && pick.length < 4) { seen.add(e.title); pick.push(e); }
-        if (pick.length) { out.items = pick.map(e => e.title); out.posters4 = pick.map(e => e.img); out.label = 'Recently watched'; out.source = 'feed'; }
+        if (pick.length) { out.items = pick.map(e => e.title); picks=pick; out.label = 'Recently watched'; out.source = 'feed'; }
       }
+      const art=await profileArt(out.items,picks);
+      out.posters4=art.map((a,i)=>picks[i]?.img||a.poster||'');
+      out.stills=art.map(a=>a.still||'');
     }
     if (blocked) out.blocked = blocked;
     res.setHeader('Cache-Control', blocked ? 'no-store' : 's-maxage=600');

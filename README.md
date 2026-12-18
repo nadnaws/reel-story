@@ -14,6 +14,12 @@ Enter a public Letterboxd username once. A short Premiere intro plays after the 
 
 The history button beside the link field reopens the picker. Tap the username to switch or forget it. The saved username is independent of your story draft. No password or Letterboxd sign-in is needed. If browser storage is blocked, the username lasts only for the current page. The picker requests the public RSS feed through the app server and keeps individual rewatches separate.
 
+## Diary stories
+
+From Recently watched, choose **Last four** for four diary entries in watch order, **Monthly recap** for the latest available month or **Profile** to share your public profile. Last four appears when four dated watches are available. Letterboxd’s circular arrows mark rewatches. Use **Details → Rewatch** to turn it on or off on individual film stories.
+
+For a recap, open **Films** to select a month. The public feed can omit older entries. For full history, import the extracted **diary.csv** from a Letterboxd export. Premiere reads it locally and saves the selected diary data with the draft in this browser. It reuses matching public artwork and substitutes titles where artwork is unavailable. The recap displays up to ten covers with individual ratings and counts watches and rewatches for the selected month.
+
 ## Share a review from a phone
 
 1. Copy the review link from Letterboxd and paste it into Premiere. Pasting starts the import. A film link has no personal review or rating.
@@ -27,11 +33,13 @@ Tap a section or slide across the floating bar and release to switch sections. W
 
 Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. The Artwork strip uses small previews. The image proxy streams selected originals, with smaller versions as a fallback. Exports stay at 1080 × 1920.
 
+Swipe left or right across a backdrop-based Story, including its enlarged preview, to cycle through stills. With the Story focused you can also use arrow keys. Switching styles crossfades the preview unless reduced motion is enabled.
+
 In **Artwork**, select a backdrop and tap **Frame**. Drag to reposition, pinch or use the slider to zoom, and toggle **Show story** to check the composition. The zoom guide uses the loaded image and the template’s backdrop area to flag crops that need enlarging. Arrow keys move the image when the preview is focused. **Done** saves the crop in the draft. **Reset** centers it. A new backdrop starts centered. The full-size renderer gently sharpens the backdrop before adding text and ratings. Ticket keeps its intentional blur.
 
 ## Profile and list stories
 
-Profiles use Editorial, with a single bold username from Details and up to four posters in a grid. Premiere looks for the profile picture on the public profile and in the diary feed. You can also upload or remove a picture under Artwork. When no picture is available, Editorial shows the member’s initial. Saved Top Four and Spotlight drafts open in Editorial with the same data.
+Profiles offer Editorial (poster grid) and Marquee (cinematic stills with poster fallbacks). Each displays one username and a circular profile picture. Premiere looks for the profile picture on the public profile and in the diary feed. You can also upload or remove a picture under Artwork. When no picture is available, both templates show the member’s initial. Saved drafts from retired profile templates open in Editorial with the same data.
 
 List links open in Collection, which pairs up to four covers with a numbered selection of up to ten films. Use Films to reorder titles or add years in parentheses, such as Past Lives (2023). If no posters load, the design gives the titles more space. Ranked and Paper remain available under Styles.
 
@@ -45,6 +53,6 @@ The most recent draft, including resized uploads, stays in IndexedDB on the curr
 
 ## Tests
 
-Run `npm test` for API, app installation and offline fallback tests. After `npm install`, use `npm run test:render` to exercise the 16 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
+Run `npm test` for API, app installation and offline fallback tests. After `npm install`, use `npm run test:render` to exercise the 19 templates, long reviews, history, file generation and the simulated share handler. Native sharing still needs verification in a mobile browser with Instagram installed.
 
 Premiere is independent of Letterboxd Limited. This product uses the TMDB API but is not endorsed or certified by TMDB.

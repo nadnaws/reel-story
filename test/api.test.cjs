@@ -100,7 +100,7 @@ test('recent watches reject invalid usernames before fetching',async t=>{
 });
 test('a public account can have an empty diary',async t=>{
   const r=await get(t,{recent:'ana'},story,[new Response('<rss><channel></channel></rss>')]);
-  assert.deepEqual(r.body,{user:'ana',entries:[]});
+  assert.deepEqual(r.body,{user:'ana',entries:[],watches:[]});
 });
 test('unknown usernames are not saved as empty accounts',async t=>{
   const missing=await get(t,{recent:'ana'},story,[new Response('',{status:404})]);
@@ -212,4 +212,30 @@ test('sharp originals outrank smaller images even when both fill an unzoomed sto
     backdrops:[{file_path:'/wide.jpg',width:3456,height:1944},{file_path:'/4k.jpg',width:3840,height:2160}]
   });
   assert.deepEqual(r.body.backdrops.map(x=>x.split('/').pop()),['large.jpg','portrait.jpg','4k.jpg','wide.jpg']);
+});
+test('recaps include dated repeat watches outside the latest four without review bodies',async t=>{
+  const items=Array.from({length:6},(_,i)=>'<item><link>'+profile+'film/test/'+(i+1)+'/</link>'+
+    '<letterboxd:watchedDate>2026-12-0'+(i+1)+'</letterboxd:watchedDate><letterboxd:rewatch>'+(i?'Yes':'No')+
+    '</letterboxd:rewatch><letterboxd:filmTitle>Test</letterboxd:filmTitle><description>Long review</description></item>');
+  const r=await get(t,{recent:'ana'},story,[new Response('<rss>'+items.join('')+'</rss>')]);
+  assert.equal(r.body.entries.length,4);assert.equal(r.body.entries[0].rewatch,true);
+  assert.equal(r.body.watches.length,6);assert.equal(r.body.watches.filter(e=>e.rewatch).length,5);
+  assert.equal(r.body.watches[0].date,'2026-12-06');
+  assert(r.body.watches.every(e=>!('review' in e)));
+});
+test('rewatches use diary metadata and ignore the inactive edit form',async t=>{
+  const html='<title>Test rewatched by ana</title><span class="rated-6"></span><time datetime="2026-12-04"></time><input name="rewatch"/>';
+  const r=await get(t,{url:profile+'film/test/'},story,[new Response(html),new Response('')]);
+  assert.equal(r.body.rewatch,true);
+  const fresh=await get(t,{url:profile+'film/test/'},story,[new Response(html.replace('rewatched','watched')),new Response('')]);
+  assert.equal(fresh.body.rewatch,false);
+});
+test('profile artwork pairs the feed poster with the best wide still by TMDB id',async t=>{
+  const feed=channel.replace('<description>','<tmdb:movieId>42</tmdb:movieId><description>');
+  const images={backdrops:[{width:900,height:1600,file_path:'/portrait.jpg'},{width:1920,height:1080,file_path:'/a.jpg'},{width:3840,height:2160,file_path:'/b.jpg'}]};
+  const r=await get(t,{url:profile},story,[new Response('',{status:403}),new Response(feed),Response.json(images)],true);
+  assert.match(r.calls[2],/movie\/42\/images/);
+  assert.equal(r.body.stills[0],'https://image.tmdb.org/t/p/w1280/b.jpg');
+  assert.equal(r.body.posters4[0],'https://a.ltrbxd.com/film.jpg');
+  assert.equal(r.body.avatar,photo);
 });

@@ -185,7 +185,7 @@ footer{margin-top:var(--gap);padding-bottom:12px}
 .live{top:27px;left:30px;gap:9px}
 .live i{width:7px;height:7px;background:#67d9a0;border-radius:50%}
 #expandBtn{right:24px;top:17px;color:#efeff3}
-#frame{width:min(calc((100cqh - 112px) * .5625),82cqw,486px);border-radius:14px;overflow:hidden;box-shadow:0 24px 55px #0009,0 0 0 1px #ffffff24;cursor:zoom-in}
+#frame{position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;width:min(calc((100cqh - 112px) * .5625),82cqw,486px);border-radius:14px;overflow:hidden;box-shadow:0 24px 55px #0009,0 0 0 1px #ffffff24;cursor:zoom-in}
 #out{width:100%;height:auto;display:block}
 .dimensions{bottom:20px;gap:9px;font-size:12px;letter-spacing:.15px;font-variant-numeric:tabular-nums}
 .dimensions svg{width:14px;height:14px}
@@ -194,7 +194,7 @@ dialog{background:#202024;border:1px solid var(--line);color:#f9f9fa;border-radi
 dialog::backdrop{background:#070708d9}
 dialog.preview{background:transparent;border:none}
 .close{position:absolute;right:9px;top:9px;color:white;background:#141416bb;z-index:2}
-#large img{display:block;max-width:96vw;max-height:97dvh}
+#large img{display:block;touch-action:pan-y pinch-zoom;max-width:96vw;max-height:97dvh}
 #info{padding:30px;max-width:440px;line-height:1.65}
 #info h2{font-size:20px}
 #info p{color:#c8c8cb}
@@ -422,7 +422,10 @@ body:has(#welcome[open]){overflow:hidden}
 #welcome.picking #welcomeTitle{font-size:clamp(26px,min(9vw,calc(var(--usable) / 18)),44px);letter-spacing:-.045em}
 #diaryTools{display:flex;align-items:center;justify-content:space-between;margin:calc(1.5 * var(--space)) 0 calc(.75 * var(--space))}
 #diaryTools button{min-height:44px;border-radius:99px;background:var(--shine),#ffffff08;box-shadow:var(--edge)}
-#switchUser{padding:0 14px;max-width:calc(100% - 52px);min-width:0}
+#switchUser{padding:0 14px;min-width:0}
+#openProfile{gap:5px;flex:none;padding-inline:12px;margin-left:auto}
+#diaryTools{gap:6px}
+@media(max-width:360px){#openProfile svg{display:none}#openProfile{margin-right:0}}
 #currentUser{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #refreshDiary{width:44px;flex:none}
 #refreshDiary[aria-busy=true] svg{animation:spin .95s linear infinite}
@@ -568,3 +571,20 @@ footer{flex-wrap:wrap;gap:0 10px}
 #installNow{margin-top:20px}
 @media(hover:hover) and (pointer:fine){.installLink:hover{color:white}}
 @media(display-mode:standalone){.installLink{display:none!important}}
+
+#outgoing{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#diaryStories{display:flex;gap:9px;margin-top:var(--space)}
+#diaryStories button,#rewatch{border-radius:24px;min-height:44px;background:var(--shine),#ffffff06;box-shadow:var(--edge);font-size:14px}
+#diaryStories button{flex:1 1 auto;gap:7px;letter-spacing:-.2px}
+#diaryStories svg{color:var(--warm);width:16px}
+#diaryStories + #skipWelcome{margin-top:var(--space)}
+#welcome.picking:has(#diaryStories:not([hidden])){--poster-height:clamp(56px,calc(var(--usable) / 10 - 10px),80px);--space:clamp(4px,calc((var(--usable) - 480px) / 38),10px)}
+@media(max-width:350px){#diaryStories button{font-size:13px;gap:4px}}
+.rewatchIcon{width:18px;height:18px;vertical-align:middle}
+#loggedFilms .rewatchIcon{width:15px;height:15px;margin-left:7px}
+#rewatch{align-self:end;min-height:46px}
+#rewatch[aria-pressed=true]{background:#40bcf413;color:#75ceff;box-shadow:inset 0 0 0 1px #40bcf455}
+#styleHint{max-width:42ch}
+#loggedFilms{padding:0;list-style:none;margin:14px 0}
+#loggedFilms li{border-bottom:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
+#csvLabel{width:fit-content;height:44px}

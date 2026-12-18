@@ -76,6 +76,7 @@
           </div>
         </div>
         <div id="rail" role="group" aria-labelledby="templateTitle"></div>
+        <p id="styleHint" class="hint" hidden></p>
         <div id="accents"><h2>Accent color</h2><div id="colors"><label class="picker" title="Custom color"><input id="custom" type="color" aria-label="Custom accent color" value="#ff8047"><b>+</b></label></div></div>
       </section>
       <section id="pane-artwork" data-pane="artwork" hidden>
@@ -94,14 +95,22 @@
         <label><span id="titleLabel">Title</span><input id="ti" maxlength="180"></label>
         <div id="typeface"><h2>Review font</h2><div id="fonts"><button data-f="serif">Serif</button><button data-f="sans">Sans</button><button data-f="mono">Mono</button></div></div>
         <label id="items"><span id="itemsLabel">Films</span><textarea rows="8" id="it" placeholder="One film per line"></textarea></label>
+        <div id="summaryDetails" hidden>
+          <label id="monthField">Recap month<select id="month"></select></label>
+          <p id="summaryInfo" class="hint"></p>
+          <ol id="loggedFilms"></ol>
+          <label class="upload" id="csvLabel">Import diary.csv<input id="csv" type="file" accept=".csv,text/csv"></label>
+          <p class="hint">For a full month or older watches, choose diary.csv from your Letterboxd export. The file stays on this device.</p>
+        </div>
         <p class="hint" id="listTip" hidden></p>
       </section>
       <section id="pane-details" data-pane="details" hidden>
         <div class="fields">
-          <label>Story type<select id="ty"><option value="film">Film</option><option value="review">Review</option><option value="list">List</option><option value="profile">Profile</option></select></label>
+          <label>Story type<select id="ty"><option value="film">Film</option><option value="review">Review</option><option value="list">List</option><option value="profile">Profile</option><option id="summaryOption" value="summary" disabled hidden>Diary recap</option></select></label>
           <label>Username<input id="us" maxlength="40" placeholder="Your handle"></label>
           <label>Release year<input id="yr" maxlength="4" inputmode="numeric"></label>
           <label>Director<input id="dr" maxlength="90"></label>
+          <button type="button" id="rewatch" aria-pressed="false">Rewatch</button>
           <label class="wide">Watched on<input id="dt" type="date"></label>
           <label>Films watched<input id="s1" maxlength="7"></label>
           <label>This year<input id="s2" maxlength="7"></label>
@@ -124,7 +133,7 @@
   <section class="stage" aria-label="Preview">
     <div class="live"><i></i>Live preview</div>
     <button class="icon" id="expandBtn" title="Expand preview" aria-label="Expand preview"><svg><use href="#expand"/></svg></button>
-    <button id="frame" aria-label="Enlarge story"><canvas id="out" width="1080" height="1920" role="img" aria-label="Story preview"></canvas></button>
+    <button id="frame" aria-label="Enlarge story"><canvas id="out" width="1080" height="1920" role="img" aria-label="Story preview"></canvas><canvas id="outgoing" aria-hidden="true" width="540" height="960" hidden></canvas></button>
     <div id="slides" hidden>
       <button id="previousSlide" class="icon flip" aria-label="Previous review slide"><svg><use href="#nextIcon"/></svg></button>
       <span id="slideCount" aria-live="polite"></span>
@@ -159,10 +168,15 @@
       </form>
       <div id="diaryTools" hidden>
         <button id="switchUser" title="Change or forget username"><span id="currentUser"></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button id="openProfile" aria-label="Share profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-10 16-10 16 0"/></svg>Profile</button>
         <button id="refreshDiary" aria-label="Refresh recently watched"><svg viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1l1 2M3 14l1 2a8.5 8.5 0 0 0 16-1"/></svg></button>
       </div>
       <p id="diaryStatus" role="status"></p>
       <div id="watchList" hidden></div>
+      <div id="diaryStories" hidden>
+        <button id="lastFour"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Last four</button>
+        <button id="monthly"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 15h2m4 0h2"/></svg>Monthly recap</button>
+      </div>
       <button id="skipWelcome">Continue without a username</button>
       <button id="forgetUser" hidden>Forget username</button>
       <button type="button" class="installLink" hidden><svg aria-hidden="true"><use href="#installIcon"/></svg>Add to Home Screen</button>
@@ -207,7 +221,7 @@
     </div>
   </div>
 </dialog>
-<dialog id="modal"><button class="icon close" aria-label="Close"><svg><use href="#close"/></svg></button><div id="large"><div hidden id="saveHelp">Press and hold to save the image, then add it to your Instagram story.</div><img alt="Full story preview"></div>
+<dialog id="modal"><button class="icon close" aria-label="Close"><svg><use href="#close"/></svg></button><div id="large"><div hidden id="saveHelp">Press and hold to save the image, then add it to your Instagram story.</div><img id="fullStory" draggable="false" alt="Full story preview"></div>
 <div id="info"><h2>About Premiere</h2><p>Paste a public Letterboxd film, review, list or profile link. You can also start a new story and enter the details yourself.</p><p>Your latest draft is saved in this browser when storage is available. Uploaded images stay on this device. New story clears the draft.</p><p>Premiere is independent of Letterboxd Limited. Film imagery comes from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div></dialog>
 <div id="toast" role="status"></div>
 </body></html>

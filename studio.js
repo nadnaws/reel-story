@@ -1,6 +1,7 @@
 'use strict';
 const films={diary:'Diary',card:'Poster card',cardreview:'Card + review',ticket:'Ticket',quote:'Quote',vertical:'Vertical',sticker:'Sticker',poster:'Poster',score:'Score',backdrop:'Backdrop',duotone:'Duotone',backdrop2:'Minimal'};
-const profiles={editorial:'Editorial'};
+const profiles={editorial:'Editorial',marquee:'Marquee'};
+const summaries={lastfour:'Last four',monthly:'Monthly recap'};
 const lists={collection:'Collection',ranked:'Ranked',paper:'Paper'};
 const palettes={'#ff8047':'Tangerine','#ffd062':'Gold','#6ce5a3':'Mint','#67c5ff':'Sky','#b99aff':'Lilac','#ff8ab1':'Pink','#fffaf2':'Ivory'};
 const fields=['ty','ti','us','yr','dr','dt','rv','it','s1','s2','s3','lbl'];
@@ -21,7 +22,7 @@ const sampleUrl='https://letterboxd.com/film/past-lives/';
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 function blank(){
   return {url:'',ty:'review',ti:'',us:'',yr:'',dr:'',dt:today(),rv:'',it:'',s1:'',s2:'',s3:'',lbl:'',
-    liked:false,rating:0,font:'serif',style:'diary',color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[]};
+    liked:false,rewatch:false,rating:0,logs:[],month:'',font:'serif',style:'diary',color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[],stills:[]};
 }
 function sample(){
   return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,liked:true,
@@ -37,7 +38,8 @@ function notice(msg='',error=false,busy=false){
   clearTimeout(noticeId);$('det').textContent=msg;$('det').classList.toggle('error',error);
   if(!busy)noticeId=setTimeout(()=>$('det').textContent='',error?6500:3800);
 }
-function templates(){return state.ty==='profile'?profiles:state.ty==='list'?lists:films}
+function isSummary(){return state.ty==='summary'}
+function templates(){return isSummary()?summaries:state.ty==='profile'?profiles:state.ty==='list'?lists:films}
 function isFilm(){return templates()===films}
 function ensureStyle(){
   if(!Object.hasOwn(templates(),state.style))state.style=Object.keys(templates())[0];
@@ -95,7 +97,7 @@ function openDraft(){
       read.onsuccess=()=>{
         if(lastTime){persist();return}
         const d=read.result;
-        if(!d||request||$('u').value!==sampleUrl||!['review','film','list','profile'].includes(d.ty))return;
+        if(!d||request||$('u').value!==sampleUrl||!['review','film','list','profile','summary'].includes(d.ty))return;
         state={...blank(),...d};ensureStyle();sync();$('saved').textContent='Saved on this device';
       };
     };
@@ -145,14 +147,14 @@ function load(src){
   promise.then(img=>{if(!img&&cache.get(src)===promise)cache.delete(src)});
   return promise;
 }
-let media={},loading=false,avatarRequest;
+let media={},loading=false,avatarRequest,pendingBackdrop='';
 // Avoid re-fetching a missing picture on every edit to the favorites list.
 const missingPictures=new WeakSet();
 async function loadAvatar(version,delay){
   if(state.ty==='list'||state.avatarRemoved)return null;
   const source=state.avatar||'',user=state.us.trim().replace(/^@/,'');
   const photo=await load(source);
-  if(version!==generation||photo||state.ty!=='profile'||source.startsWith('data:')||
+  if(version!==generation||photo||!(state.ty==='profile'||isSummary())||source.startsWith('data:')||
     missingPictures.has(state)||typeof previewWatches!=='undefined'||
     !/^[a-z0-9_]{1,40}$/i.test(user))return photo;
   // Manual profile edits and older drafts may have a username but no picture.
@@ -175,24 +177,33 @@ async function loadAvatar(version,delay){
   finally{clearTimeout(timeout);if(avatarRequest===controller)avatarRequest=null}
 }
 async function loadMedia(avatarDelay=0){
-  avatarRequest?.abort();
+  avatarRequest?.abort();pendingBackdrop='';
   $('photoStatus').textContent='';
   const version=++generation;
   media={};loading=true;setActions();schedule();
+  const stills=state.ty==='profile'?state.stills.map(load):[];
   const [poster,bg,avatar,...favs]=await Promise.all([
     isFilm()?loadArt(state.poster,true):null,isFilm()?loadBackdrop(version):null,loadAvatar(version,avatarDelay),
     ...(isFilm()?[]:state.favorites.map(load))
   ]);
   if(version!==generation)return;
   media={poster,bg,avatar,favs};loading=false;setActions();schedule();
+  if(stills.length){
+    media.stillsPending=true;setActions();
+    const frames=await Promise.all(stills);
+    if(version!==generation)return;
+    media.stills=frames;media.stillsPending=false;setActions();schedule();
+  }
   $('remove').hidden=!state.avatar;
-  $('photoStatus').textContent=state.ty==='profile'&&!avatar&&!state.avatarRemoved?
+  $('photoStatus').textContent=(state.ty==='profile'||isSummary())&&!avatar&&!state.avatarRemoved?
     'No public picture loaded. Upload a photo or keep your initial.':'';
   if(isFilm()&&((state.poster&&!poster)||(state.bg&&!bg)))toast('Some artwork could not load. Choose another image under Artwork.');
 }
 function setActions(){
-  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=loading||!!request;
-  $('reframe').disabled=loading||!!request||!media.bg;
+  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||loading||!!pendingBackdrop||!!request;
+  $('reframe').disabled=loading||!!pendingBackdrop||!!request||!media.bg;
+  $('expandBtn').disabled=loading&&isSummary();
+  $('frame').disabled=loading&&isSummary();
   $('go').disabled=!!request;
   $('go').setAttribute('aria-busy',String(!!request));
 }
@@ -200,14 +211,14 @@ function data(crop=state.crop){
   const s=state;
   const user=s.us.trim().replace(/^@+/,'')||'you';
   return {type:s.ty,title:s.ty==='profile'?'@'+user:s.ti.trim()||'Untitled',user,year:s.yr,dir:s.dr,date:s.dt,
-    rating:s.rating,liked:s.liked,review:s.rv.trim(),items:s.it.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,s.ty==='list'?10:4),
+    rating:s.rating,liked:s.liked,rewatch:s.rewatch,logs:s.logs,month:s.month,fromFile:s.fromFile,review:s.rv.trim(),items:s.it.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,s.ty==='list'?10:4),
     label:(s.lbl||'Four favorites').toUpperCase(),stats:[[s.s1,'Films'],[s.s2,'This year'],[s.s3,'Lists']],
-    poster:media.poster,bg:media.bg||media.poster,crop:media.bg?crop:null,avatar:media.avatar,favs:media.favs||[]};
+    poster:media.poster,bg:media.bg||media.poster,crop:media.bg?crop:null,avatar:media.avatar,favs:media.favs||[],stills:media.stills||[]};
 }
 // Split on rendered line boundaries so each page stays inside the review area.
 let slide=0,slides=[],paginationKey='';
 function paginate(){
-  const key=JSON.stringify([state.style,state.font,state.rv,state.ti,!!(state.rating||state.liked)]);
+  const key=JSON.stringify([state.style,state.font,state.rv,state.ti,!!(state.rating||state.liked||state.rewatch)]);
   if(key===paginationKey)return;
   slide=0;slides=[];paginationKey=key;
   const reviewBox=state.style==='diary'?diaryReviewBox:state.style==='cardreview'?cardReviewBox:null;
@@ -239,6 +250,10 @@ function draw(target,style,crop=state.crop){
   c.save();c.scale(target.width/W,target.height/H);c.clearRect(0,0,W,H);
   accent=state.color;setRV(state.font);
   const d=data(crop);
+  if(isSummary()&&style!==state.style){
+    const images=new Map(state.favorites.map((url,i)=>[url,d.favs[i]]));
+    d.favs=summaryCovers(state.logs,style,state.month).map(url=>images.get(url));
+  }
   // Only refine the full-size export buffer, never moving previews or thumbnails.
   d.refine=target===canvas;
   if(target!==canvas&&target!==$('cropView')&&d.review.length>650)d.review=d.review.slice(0,650)+'…';
@@ -246,8 +261,20 @@ function draw(target,style,crop=state.crop){
   try{X[style](c,d)}finally{c.restore()}
 }
 const reviewStyles=['diary','cardreview','ticket','quote','vertical','sticker','score','duotone'];
-let lastStyle,lastSlide;
+let lastStyle,lastSlide,lastBackdrop,blend,lastStills;
+function transitionPreview(){
+  const layer=$('outgoing');
+  blend?.cancel();
+  layer.hidden=true;
+  if(reducedMotion.matches||!layer.animate||!lastStyle)return;
+  layer.getContext('2d').drawImage(canvas,0,0,layer.width,layer.height);
+  layer.hidden=false;
+  blend=layer.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.035)'}],
+    {duration:300,easing:'cubic-bezier(.33,0,.18,1)'});
+  blend.onfinish=()=>{layer.hidden=true};
+}
 function render(){
+  if(loading&&isSummary()&&lastStyle)return;
   paginate();
   $('slides').hidden=!slides.length;
   document.querySelector('.dimensions').hidden=!!slides.length;
@@ -257,12 +284,14 @@ function render(){
   const label=slides.length?'Share story '+(slide+1)+' of '+slides.length:'Share story';
   $('sh').setAttribute('aria-label',label);
   document.querySelector('#sh .mobileText').lastChild.nodeValue=label;
+  // Preview-only blend. Exports read the final pixels directly from the main canvas.
+  if(lastStyle!==state.style||lastSlide!==slide||lastBackdrop!==media.bg||(state.style==='marquee'&&media.stills!==lastStills))transitionPreview();
   clipped=false;draw(canvas,state.style);prepare();
-  // Animate the displayed canvas only. The exported pixels are always final.
-  if(lastStyle&&(lastStyle!==state.style||lastSlide!==slide)){
-    reveal(canvas,{opacity:.76,transform:'scale(1.012)'},230);
+  lastStyle=state.style;lastSlide=slide;lastBackdrop=media.bg;lastStills=media.stills;
+  if($('modal').open&&!$('large').hidden){
+    $('fullStory').src=canvas.toDataURL('image/png');
+    reveal($('fullStory'),{opacity:.8,transform:'scale(1.015)'},220);
   }
-  lastStyle=state.style;lastSlide=slide;
   $('reviewTip').textContent=slides.length?'Your review spans '+slides.length+' stories. Use the arrows to share each one in order.':clipped?'This template shortens the review. Choose Diary to split it into stories.':
     state.rv&&state.style==='card'?'Choose Card + review to include your review.':
     state.rv&&!reviewStyles.includes(state.style)?'This template hides review text. Choose Diary to show it.':'';
@@ -313,11 +342,16 @@ function updateRail(){
       const b=document.createElement('button'),thumb=document.createElement('canvas');
       b.className='tpl';b.dataset.style=k;b.setAttribute('aria-label',title);
       thumb.width=216;thumb.height=384;thumb.dataset.style=k;thumb.setAttribute('aria-hidden','true');
-      b.append(thumb,title);b.onclick=()=>{if(k!==state.style)change({style:k});else revealTile(true)};
+      b.append(thumb,title);b.onclick=()=>{
+        if(k===state.style)return revealTile(true);
+        if(isSummary())return showSummary(k);
+        change({style:k});
+      };
       rail.append(b);thumbObserver?.observe(thumb);
     }
     if(!thumbObserver)drawThumbs();
   }
+  if(isSummary())rail.children[0].hidden=state.logs.length<4;
   if(selectedTile?.dataset.style===state.style)return;
   const smooth=!!selectedTile;
   for(const tile of rail.children){
@@ -337,7 +371,7 @@ for(const [id,sign] of [['prev',-1],['next',1]])$(id).onclick=()=>{
     behavior:reducedMotion.matches?'instant':'smooth'});
 };
 rail.onkeydown=e=>{
-  const tiles=Array.from(rail.children),i=tiles.indexOf(e.target);
+  const tiles=Array.from(rail.children).filter(tile=>!tile.hidden),i=tiles.indexOf(e.target);
   const index={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tiles.length-1}[e.key];
   if(i<0||e.altKey||e.ctrlKey||e.metaKey||!Number.isInteger(index))return;
   e.preventDefault();
@@ -460,12 +494,19 @@ $('rate').onpointerdown=e=>{
   el.onpointercancel=end;
 };
 function refresh(){
-  const film=isFilm(),profile=state.ty==='profile';
+  const film=isFilm(),profile=state.ty==='profile',summary=isSummary();
+  $('frame').setAttribute('aria-label',usesBackdrop()&&state.backs.length>1?'Enlarge story. Swipe or use arrow keys to change backdrop.':'Enlarge story');
+  setActions();
+  $('rewatch').hidden=!film;pressed($('rewatch'),!!state.rewatch);
+  $('summaryOption').hidden=!summary;
+  $('summaryDetails').hidden=!summary;
+  $('styleHint').hidden=!summary;
+  if(summary)summaryControls();else displayedLogs=null;
   $('undo').disabled=!recent.length;$('redo').disabled=!future.length;
-  $('artFilm').hidden=!film;$('typeface').hidden=!film;$('items').hidden=film;
-  $('ti').parentNode.hidden=profile;
+  $('artFilm').hidden=!film;$('typeface').hidden=!film;$('items').hidden=film||summary;
+  $('ti').parentNode.hidden=profile||summary;
   $('titleLabel').textContent=film?'Title':'List title';
-  $('templateTitle').textContent=profile?'Profile template':'Templates';
+  $('templateTitle').textContent=profile?'Profile templates':summary?'Diary stories':'Templates';
   $('itemsLabel').textContent=profile?'Favorite films (up to 4, one per line)':'Films (up to 10, one per line)';
   for(const k of ['yr','dr','dt'])$(k).parentNode.hidden=!film;
   for(const k of ['s1','s2','s3','lbl'])$(k).parentNode.hidden=!profile;
@@ -495,18 +536,19 @@ function sync(){
   for(const key of fields)$(key).value=state[key];
   $('u').value=state.url;
   clearTimeout(favTimer);artworkRequest?.abort();loadMedia();refresh();
-  if(!isFilm()&&coverTitles()&&!state.favorites.length)findFavorites();
+  if(!isFilm()&&!isSummary()&&coverTitles()&&!state.favorites.length)findFavorites();
   if(pane==='artwork')artwork();
 }
 for(const key of fields)$(key).addEventListener(key==='ty'?'change':'input',()=>{
   if(key==='ty'){
-    const patch={ty:$('ty').value,favorites:[]};
+    const patch={ty:$('ty').value,favorites:[],stills:[]};
+    if(isSummary())Object.assign(patch,{logs:[],month:'',fromFile:false,ti:'',it:''});
     if(patch.ty==='profile'&&diaryUsername&&(!state.us||(state.url===sampleUrl&&state.us==='cinephile'))){
       patch.us=diaryUsername;$('us').value=diaryUsername;
     }
     change(patch);loadMedia();
-    if(!isFilm())findFavorites();
-  }else if(key==='us'&&state.ty==='profile'&&!state.avatar.startsWith('data:')){
+    if(!isFilm()&&!isSummary())findFavorites();
+  }else if(key==='us'&&(state.ty==='profile'||isSummary())&&!state.avatar.startsWith('data:')){
     missingPictures.delete(state);
     change({us:$('us').value,avatar:'',avatarRemoved:false},key);
     loadMedia(450);
@@ -515,10 +557,103 @@ for(const key of fields)$(key).addEventListener(key==='ty'?'change':'input',()=>
     if(before===after)return change({it:$('it').value},key);
     const previous=data().items.slice(0,4);
     const keep=after?after.split('|').map(name=>state.favorites[previous.indexOf(name)]||''):[];
-    change({it:$('it').value,favorites:keep},key);
+    change({it:$('it').value,favorites:keep,stills:[]},key);
     loadMedia();findFavorites();
   }else change({[key]:$(key).value},key);
 });
+// Newest first. The month totals include all watches, including repeat viewings.
+function summaryCovers(logs,style,month){
+  return storyWatches(logs,style,month).slice(0,10).map(e=>e.poster||'');
+}
+function showSummary(style,month=state.month,logs=state.logs,fromFile=state.fromFile){
+  if(style==='lastfour'&&logs.length<4)return;
+  const favorites=summaryCovers(logs,style,month);
+  change({style,month,logs,fromFile,favorites});
+  loadMedia();
+}
+let displayedLogs,displayedMonth,displayedSummary;
+function rewatchIcon(){
+  const icon=document.createElement('canvas');
+  icon.width=icon.height=72;icon.className='rewatchIcon';
+  icon.setAttribute('aria-hidden','true');
+  rewatchMark(icon.getContext('2d'),36,36,36);
+  return icon;
+}
+$('rewatch').insertBefore(rewatchIcon(),$('rewatch').firstChild);
+function summaryControls(){
+  if(displayedLogs===state.logs&&displayedMonth===state.month&&displayedSummary===state.style)return;
+  displayedLogs=state.logs;displayedMonth=state.month;displayedSummary=state.style;
+  const monthly=state.style==='monthly',select=$('month');
+  const months=[...new Set(state.logs.map(e=>e.date.slice(0,7)))];
+  const films=storyWatches(state.logs,state.style,state.month);
+  $('monthField').hidden=!monthly;
+  select.replaceChildren();
+  for(const month of months){
+    const option=document.createElement('option');
+    option.value=month;option.textContent=monthName(month)+' '+month.slice(0,4);
+    select.append(option);
+  }
+  select.value=state.month;
+  const info=state.fromFile?'From your imported diary.':'From the public feed. Older watches may be missing.';
+  $('styleHint').textContent=monthly?info+' Open Films to choose a month or import diary.csv.':'Your latest watches, newest first.';
+  $('summaryInfo').textContent=films.length+' '+(films.length===1?'watch':'watches')+'. '+info;
+  $('loggedFilms').replaceChildren();
+  for(const e of films){
+    const row=document.createElement('li');
+    row.textContent=mon(e.date).slice(0,6)+'  ·  '+e.title;
+    if(e.rewatch){
+      const mark=rewatchIcon();
+      mark.setAttribute('aria-hidden','false');mark.setAttribute('role','img');
+      mark.setAttribute('aria-label','Rewatched');row.append(mark);
+    }
+    $('loggedFilms').append(row);
+  }
+}
+$('month').onchange=()=>showSummary('monthly',$('month').value);
+// Read Letterboxd's diary.csv locally. Never upload diary rows or send private
+// film names for artwork lookup. Reuse public posters only for the same film.
+function parseDiaryCSV(text,known){
+  const rows=[];
+  let row=[],cell='',quoted=false;
+  for(let i=0;i<=text.length;i++){
+    const ch=text[i]??'\n';
+    if(ch==='"'){
+      if(quoted&&text[i+1]==='"'){cell+='"';i++}
+      else quoted=!quoted;
+    }else if(!quoted&&(ch===','||ch==='\n')){
+      row.push(cell.trim());cell='';
+      if(ch==='\n'){rows.push(row);row=[]}
+    }else cell+=ch;
+  }
+  const header=rows.shift()||[];
+  if(quoted||!header.includes('Watched Date')||!header.includes('Name'))throw Error('Invalid diary');
+  const pictures=new Map(known.map(e=>[e.title+'|'+e.year,e.poster]));
+  const logs=[];
+  for(const r of rows){
+    const field=name=>r[header.indexOf(name)]||'';
+    const date=field('Watched Date'),title=field('Name'),year=field('Year');
+    if(!title||!/^\d{4}-(0[1-9]|1[012])-(0[1-9]|[12]\d|3[01])$/.test(date))continue;
+    const rating=Number(field('Rating'));
+    logs.push({date,title,year,poster:pictures.get(title+'|'+year)||'',rewatch:/^yes$/i.test(field('Rewatch')),
+      rating:rating>0&&rating<=5&&Number.isInteger(rating*2)?rating:0});
+  }
+  if(!logs.length)throw Error('Empty diary');
+  return logs.reverse().sort((a,b)=>b.date.localeCompare(a.date));
+}
+$('csv').onchange=async e=>{
+  const file=e.target.files[0],draft=state;
+  if(!file)return;
+  e.target.value='';
+  if(file.size>12*1024*1024)return toast('Choose a diary.csv smaller than 12 MB.');
+  try{
+    const text=await file.text();
+    if(state!==draft||!isSummary())return;
+    const logs=parseDiaryCSV(text,state.logs);
+    const month=logs.some(e=>e.date.startsWith(state.month))?state.month:logs[0].date.slice(0,7);
+    showSummary('monthly',month,logs,true);
+  }catch{toast('Choose diary.csv from your Letterboxd export with a Name and Watched Date column.')}
+};
+
 function coverTitles(text=state.it){
   return text.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,4).join('|');
 }
@@ -526,15 +661,16 @@ let artworkRequest;
 function findFavorites(){
   clearTimeout(favTimer);artworkRequest?.abort();
   const titles=coverTitles(),type=state.ty;
-  if(!titles||isFilm()||state.favorites.filter(Boolean).length===titles.split('|').length)return;
+  if(!titles||isFilm()||isSummary()||(type!=='profile'&&state.favorites.filter(Boolean).length===titles.split('|').length))return;
   const controller=new AbortController();artworkRequest=controller;
   favTimer=setTimeout(async()=>{
     const timeout=setTimeout(()=>controller.abort(),9000);
     try{
-      const r=await fetch('/api/story?titles='+encodeURIComponent(titles),{signal:controller.signal});
+      const r=await fetch('/api/story?titles='+encodeURIComponent(titles)+(type==='profile'?'&profile=1':''),{signal:controller.signal});
       const j=await r.json();
       if(controller.signal.aborted||state.ty!==type||coverTitles()!==titles||!Array.isArray(j.posters))return;
-      state.favorites=j.posters.map((url,i)=>url||state.favorites[i]||'');
+      state.favorites=j.posters.map((url,i)=>state.favorites[i]||url||'');
+      state.stills=j.stills||[];
       loadMedia();persist();
     }catch{
       if(!controller.signal.aborted)toast(type==='list'?'Posters unavailable. Your list will use text only.':'Favorite artwork unavailable. Film initials will be used.');
@@ -652,7 +788,7 @@ function reposition(im,height,from,zoom,anchor,to){
 function artwork(){
   $('remove').hidden=!state.avatar;
   $('artTip').textContent=!usesBackdrop()?'This style uses the poster. Try Card + review or Quote to see your backdrop.':
-    state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
+    state.backs.length>1?'Swipe the story to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
     const strip=$(id);strip.replaceChildren();
     if(!items.length)strip.textContent='No artwork yet';
@@ -667,11 +803,12 @@ function artwork(){
       if(key==='bg'&&state.bg===src&&state.crop)frameThumbnail(img,state.crop);
       pressed(b,state[key]===src);b.append(img);strip.append(b);
       b.onclick=()=>{
-        if(state[key]===src&&media[key]){
+        if(state[key]===src&&media[key]&&!(key==='bg'&&pendingBackdrop)){
           if(key==='bg')$('reframe').click();
           return;
         }
-        change(key==='bg'?{bg:src,crop:null}:{poster:src});loadMedia();
+        if(key==='bg')return chooseBackdrop(src);
+        change({poster:src});loadMedia();
         for(const item of strip.children){
           pressed(item,item===b);
           if(key==='bg')frameThumbnail(item.firstElementChild,null);
@@ -719,10 +856,10 @@ function normalize(text){
 }
 function applyImport(j,url){
   const d={...blank(),url,ty:j.type,ti:j.title||'',us:j.user||(j.type==='film'?diaryUsername:''),yr:j.year||'',dr:j.director||'',dt:j.date||today(),
-    liked:!!j.liked,rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
+    liked:!!j.liked,rewatch:!!j.rewatch,logs:j.logs||[],month:j.month||'',rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
     s1:j.stats?.films||'',s2:j.stats?.thisyear||'',s3:j.stats?.lists||'',lbl:j.label||'',avatar:j.avatar||'',
-    posters:j.posters||[],backs:j.backdrops||[],portraits:j.portraits||[],favorites:j.posters4||[],style:state.style,color:state.color,font:state.font};
-  if(d.ty==='profile'&&!d.avatar)missingPictures.add(d);
+    posters:j.posters||[],backs:j.backdrops||[],portraits:j.portraits||[],favorites:j.posters4||[],stills:j.stills||[],style:state.style,color:state.color,font:state.font};
+  if(d.ty==='summary')d.style=j.style;
   if(d.ty==='list')d.style='collection';
   if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style='diary';
   d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
@@ -778,7 +915,7 @@ document.addEventListener('keydown',e=>{
   }
 });
 function filename(ext){
-  const name=state.ty==='profile'?data().user:state.ti.trim();
+  const name=isSummary()?data().user+'-'+(state.style==='monthly'?state.month:'last-four'):state.ty==='profile'?data().user:state.ti.trim();
   return (name.replace(/[^\p{L}\p{N}]+/gu,'-').slice(0,70)||'premiere')+'-story'+(slides.length?'-'+(slide+1)+'-of-'+slides.length:'')+'.'+ext;
 }
 function download(file){
@@ -789,12 +926,67 @@ function showDialog(preview){
   $('saveHelp').hidden=true;
   $('info').hidden=preview;$('large').hidden=!preview;
   $('modal').classList.toggle('preview',preview);
-  if(preview){render();$('large').firstElementChild.src=canvas.toDataURL('image/png')}
+  if(preview){render();$('fullStory').src=canvas.toDataURL('image/png')}
   $('modal').showModal();
 }
 $('modal').onclick=e=>{if(e.target===$('modal')||e.target.closest('.close'))$('modal').close()};
 $('about').onclick=()=>showDialog(false);
-$('frame').onclick=$('expandBtn').onclick=()=>showDialog(true);
+$('expandBtn').onclick=()=>showDialog(true);
+$('rewatch').onclick=()=>change({rewatch:!state.rewatch});
+// Do not clear the old image during a swipe, or let a slow response win.
+let backdropTask=0;
+async function chooseBackdrop(src){
+  if(!src||request)return;
+  if(loading){change({bg:src,crop:null});loadMedia();artwork();return}
+  const id=++backdropTask,version=generation;
+  const original=state.bg;
+  const task=loadArt(src,state.portraits.includes(src));
+  pendingBackdrop=src;setActions();
+  const image=await task;
+  if(id!==backdropTask||version!==generation)return;
+  pendingBackdrop='';setActions();
+  if(!image)return toast('This backdrop could not load. Try another.');
+  media.bg=image;
+  if(original!==src)change({bg:src,crop:null});
+  else schedule();
+  if(pane==='artwork'){
+    const strip=$('bd');
+    for(const [i,b] of Array.from(strip.children).entries()){
+      const chosen=state.backs[i]===src;pressed(b,chosen);
+      if(b.firstElementChild)frameThumbnail(b.firstElementChild,chosen?state.crop:null);
+      if(chosen)b.scrollIntoView?.({block:'nearest',inline:'center',behavior:reducedMotion.matches?'instant':'smooth'});
+    }
+  }
+}
+function cycleBackdrop(step){
+  const images=state.backs;
+  if(loading||request||!usesBackdrop()||images.length<2)return;
+  const index=images.indexOf(pendingBackdrop||state.bg);
+  chooseBackdrop(images[(index+step+images.length)%images.length]);
+}
+for(const frame of [$('frame'),$('fullStory')]){
+  let swipe,swiped=false;
+  frame.onpointerdown=e=>{
+    swipe=null;swiped=false;
+    if(!e.isPrimary||e.button!==0||!usesBackdrop()||state.backs.length<2)return;
+    swipe={id:e.pointerId,x:e.clientX,y:e.clientY};
+    frame.setPointerCapture?.(e.pointerId);
+  };
+  frame.onpointerup=e=>{
+    if(swipe?.id!==e.pointerId)return;
+    const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+    swipe=null;
+    swiped=Math.hypot(dx,dy)>12;
+    if(Math.abs(dx)>Math.max(26,Math.abs(dy)*1.4))cycleBackdrop(dx<0?1:-1);
+  };
+  frame.onpointercancel=()=>{swipe=null;swiped=true};
+  if(frame===$('frame'))frame.onclick=e=>{if(!swiped||!e?.detail)showDialog(true);swiped=false};
+  frame.onkeydown=e=>{
+    if(!usesBackdrop()||state.backs.length<2||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();cycleBackdrop(e.key==='ArrowRight'?1:-1);
+  };
+}
+
 // Prepare the actual file before a share tap to retain transient user activation in Safari.
 let prepared=null,prepareTimer,renderVersion=0;
 function prepare(){

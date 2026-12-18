@@ -100,7 +100,7 @@
       const dot=document.createElement('span');dot.textContent='.';$('welcomeTitle').append(dot);
       input.value=diaryUsername;
     }
-    status();list.replaceChildren();
+    status();list.replaceChildren();$('diaryStories').hidden=true;
     dialog.scrollTop=0;
     if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
@@ -129,12 +129,12 @@
     const watched=Number.isNaN(date.getTime())?'':date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
     meta.textContent=[entry.year,watched&&'Watched '+watched].filter(Boolean).join('  ·  ');
     copy.append(title,meta);
-    if(entry.rating||entry.liked){
+    if(entry.rating||entry.liked||entry.rewatch){
       const icons=document.createElement('canvas');
       icons.width=Math.ceil(ratingWidth(entry,17))+4;icons.height=40;
       icons.style.width=icons.width/2+'px';
       icons.setAttribute('role','img');
-      icons.setAttribute('aria-label',[entry.rating?entry.rating+' out of 5':'',entry.liked?'Liked':''].filter(Boolean).join(', '));
+      icons.setAttribute('aria-label',[entry.rating?entry.rating+' out of 5':'',entry.liked?'Liked':'',entry.rewatch?'Rewatched':''].filter(Boolean).join(', '));
       starRow(icons.getContext('2d'),entry,2,20,17,'left');copy.append(icons);
     }
     const arrow=document.createElement('span');arrow.textContent='›';arrow.className='watchArrow';arrow.setAttribute('aria-hidden','true');
@@ -172,7 +172,7 @@
     const timeout=setTimeout(()=>task.abort(),10000);
     busy(true);status($('usernameForm').hidden?'Loading recent films…':'');
     try{
-      let entries;
+      let entries,watches;
       if(demo){
         if(user.toLowerCase()!=='cinephile')return status('Use @cinephile for the offline demo. Personal diaries need the hosted app.',true);
         entries=previewWatches;
@@ -182,7 +182,7 @@
         if(pending!==task)return;
         if(!response.ok)return status(data.error||'Could not load this public diary.',true);
         if(!Array.isArray(data.entries))throw Error('Invalid diary');
-        entries=data.entries;
+        entries=data.entries;watches=data.watches;
       }
       if(!diaryUsername)startIntro(opening);
       setUser(user);
@@ -194,6 +194,19 @@
       status(messages.join(' '));
       for(const entry of entries.slice(0,4))list.append(watchButton(entry));
       list.scrollTop=0;
+      const logs=(watches||entries).filter(e=>e.date).map(({title,date,year,rating,liked,rewatch,poster})=>
+        ({title,date,year,rating,liked,rewatch,poster}));
+      $('diaryStories').hidden=!logs.length;
+      $('lastFour').hidden=logs.length<4;
+      const openSummary=style=>{
+        cancelImport();
+        const month=logs[0].date.slice(0,7);
+        applyImport({type:'summary',user,avatar:entries[0]?.avatar,logs,month,style,
+          posters4:summaryCovers(logs,style,month)},'https://letterboxd.com/'+user+'/');
+        enterEditor();
+      };
+      $('lastFour').onclick=()=>openSummary('lastfour');
+      $('monthly').onclick=()=>openSummary('monthly');
     }catch{
       if(pending===task)status('Could not load your recent films. Try again or continue to the editor.',true);
     }finally{
@@ -208,6 +221,12 @@
     input.blur();lookup(user);
   };
   $('switchUser').onclick=()=>{cancel();screen(false);input.focus();input.select()};
+  $('openProfile').onclick=()=>{
+    if(!diaryUsername)return;
+    cancel();enterEditor();
+    $('u').value='https://letterboxd.com/'+diaryUsername+'/';
+    importLink();
+  };
   $('refreshDiary').onclick=()=>lookup(diaryUsername);
   $('forgetUser').onclick=()=>{
     cancel();

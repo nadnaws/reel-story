@@ -131,7 +131,7 @@ const run=source=>vm.runInContext(source,ctx);
   run("state.ty='list';ensureStyle();refresh()");
   assert.equal(rail.children.length,3);
   run("state.ty='profile';ensureStyle();refresh()");
-  assert.equal(rail.children.length,1);
+  assert.equal(rail.children.length,2);
   assert(elements.ti.parentNode.hidden);
   run('state=sample();ensureStyle();refresh();recent.length=0;future.length=0');
   console.log('Template strip, arrow scrolling, keyboard selection and story type changes passed');
@@ -151,6 +151,12 @@ const run=source=>vm.runInContext(source,ctx);
   }
   // Sample the active and inactive portions of the half-star and like button.
   const pixel=(canvas,x,y)=>Array.from(canvas.getContext('2d').getImageData(x,y,1,1).data);
+  const repeat=createCanvas(160,160);
+  ctx.rewatchMark(repeat.getContext('2d'),80,80,80);
+  for(const [x,y] of [[135,20],[24,140],[80,15],[80,147]]){
+    assert.deepEqual(pixel(repeat,x,y),[154,166,183,255]);
+  }
+  assert.equal(pixel(repeat,80,80)[3],0);
   run("state.color='#b99aff';state.liked=true;refresh()");
   assert.deepEqual(pixel(elements.starControl,544,64),[0,224,84,255]);
   assert.deepEqual(pixel(elements.starControl,572,64),[73,73,79,255]);
@@ -290,7 +296,7 @@ const run=source=>vm.runInContext(source,ctx);
     if(ctx.key==='diary'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
-  assert.equal(i,16);
+  assert.equal(i,17);
   // The original Poster card ignores review text.
   run("state={...sample(),ty:'review',style:'card',rv:'Worth a rewatch.'};render()");
   const classic=elements.out.toBuffer('image/png');
@@ -369,8 +375,8 @@ const run=source=>vm.runInContext(source,ctx);
   assert.equal(run('clipped'),false);
   run("media={poster,bg,favs:[]}");
 
-  assert.equal(run("Object.keys(profiles).join()"),'editorial');
-  for(const old of ['top4','spotlight']){
+  assert.equal(run("Object.keys(profiles).join()"),'editorial,marquee');
+  for(const old of ['top4','spotlight','nocturne']){
     ctx.old=old;
     run("state={...blank(),ty:'profile',style:old,ti:'Ana',it:'Moonlight'};ensureStyle();render()");
     assert.equal(run("state.style"),'editorial');
@@ -590,6 +596,21 @@ const run=source=>vm.runInContext(source,ctx);
   assert.deepEqual(pixel(out,903,268),[40,121,222,255]);
   assert.deepEqual(pixel(out,831,268),[40,121,222,255]);
   assert.deepEqual(pixel(out,820,185),[242,237,227,255]);
+  {
+    labels.length=0;
+    pen.fillText=function(text,...args){
+      labels.push({text,font:this.font});return original.call(this,text,...args);
+    };
+    run("state.style='marquee';render()");
+    pen.fillText=original;
+    const handles=labels.filter(l=>l.text==='@ana');
+    assert.equal(handles.length,1);
+    const bytes=await run("currentFile('png').arrayBuffer()");
+    out.getContext('2d').drawImage(await loadImage(Buffer.from(bytes)),0,0);
+    assert.deepEqual(pixel(out,169,1522),[40,121,222,255],'Marquee lost the user photo');
+    run("state.it='';media.avatar=null;render();media.avatar=fixture;state.it='One\\nTwo\\nThree\\nFour'");
+  }
+  run("state.style='editorial'");
   el.remove.click();await settle();run('render()');
   assert.equal(run('media.avatar'),null);
   assert.equal(lookups.length,1);
@@ -602,5 +623,67 @@ const run=source=>vm.runInContext(source,ctx);
   resolveOld({ok:true,json:async()=>({avatar:source})});await oldLookup;
   assert(run("media.avatar===poster&&state.avatar.startsWith('data:')"));
   console.log('Single bold handle, profile avatar lookup, PNG crop, explicit removal and stale lookup handling passed');
-  console.log('16 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
+  // Exercise swipe direction, wrap, vertical scroll, cancellation and stale network completions.
+  run("cache.set('a',Promise.resolve(bg));cache.set('b',Promise.resolve(poster));state={...sample(),style:'cardreview',bg:'a',backs:['a','b'],crop:{x:0,y:0,zoom:2}};media={poster,bg};loading=false;refresh();render()");
+  const drag=async(dx,dy=0)=>{
+    el.frame.onpointerdown(pointer);
+    el.frame.onpointerup({...pointer,clientX:pointer.clientX+dx,clientY:pointer.clientY+dy});
+    await settle();
+  };
+  el.modal.showModal=()=>el.modal.open=true;
+  el.expandBtn.click();
+  assert(el.fullStory.src.startsWith('data:image/png'));
+  el.modal.open=false;
+  await drag(30,75);assert.equal(run('state.bg'),'a');
+  el.frame.onpointerdown(pointer);el.frame.onpointercancel(pointer);
+  el.frame.onpointerup({...pointer,clientX:0});assert.equal(run('state.bg'),'a');
+  await drag(-47);assert.equal(run('state.bg'),'b');assert.equal(run('state.crop'),null);
+  assert.equal(run('media.bg'),ctx.poster);
+  await drag(-42);assert.equal(run('state.bg'),'a');
+  let releaseArt;
+  ctx.waitArt=new Promise(resolve=>releaseArt=resolve);
+  run("state.backs.push('slow');cache.set('slow',waitArt)");
+  await drag(45);assert(el.sh.disabled);
+  await drag(45);assert.equal(run('state.bg'),'b');assert(!el.sh.disabled);
+  releaseArt(ctx.bg);await settle();assert.equal(run('media.bg'),ctx.poster);
+  run("state.style='diary';render()");await drag(-52);
+  assert.equal(run('state.bg'),'b');
+  el.rewatch.click();run("render()");assert.equal(run('data().rewatch'),true);
+  assert.equal(el.rewatch['aria-pressed'],'true');
+  const outgoing=el.outgoing=element('canvas');
+  let blendCount=0;
+  outgoing.animate=()=>{blendCount++;return {cancel(){}}};
+  motion.matches=false;run("change({style:'cardreview'});render();render()");
+  assert.equal(blendCount,1);
+  const still=await run("currentFile('png').arrayBuffer()");
+  assert.deepEqual(Buffer.from(still),el.out.toBuffer('image/png'));
+  motion.matches=true;run("change({style:'diary'});render()");assert.equal(blendCount,1);
+  // Launch each summary through the same actions used by mobile users.
+  ctx.fetch=async url=>({ok:true,json:async()=>url.includes('avatar=')?{avatar:''}:{entries, watches:entries}});
+  el.recentBtn.click();await settle();assert(!el.diaryStories.hidden);
+  el.lastFour.click();await settle();run('render()');
+  assert.equal(run('state.style'),'lastfour');assert.equal(el.loggedFilms.children.length,4);
+  assert.equal(run("filename('png')"),'ana-last-four-story.png');
+  el.recentBtn.click();await settle();el.monthly.click();await settle();run('render()');
+  assert.equal(run('state.style'),'monthly');assert.equal(el.loggedFilms.children.length,5);
+  const captions=[];
+  pen.fillText=function(text,x,...rest){captions.push([text,x]);return original.call(this,text,x,...rest)};
+  run("render()");pen.fillText=original;
+  assert.deepEqual(captions.filter(([text])=>/WATCHES|RATING/.test(text)),[['WATCHES',370],['REWATCHES',710]]);
+  assert.equal(run("filename('png')"),'ana-2026-10-story.png');
+  ctx.csv='Name,Year,Rewatch,Rating,Watched Date\r\n"Film, One",2024,Yes,3.5,2026-10-03\r\n"Film ""Two""",2008,,,2026-11-01\r\n';
+  await el.csv.onchange({target:{files:[{size:100,text:async()=>ctx.csv}]}});
+  await settle();run('render()');
+  assert.equal(run('state.logs[1].title'),'Film, One');
+  assert.equal(run('state.logs[1].rewatch'),true);
+  assert.equal(run('state.logs[0].title'),'Film "Two"');
+  assert.equal(el.month.children.length,2);
+  el.month.value='2026-11';el.month.onchange();await settle();run('render()');
+  assert.equal(el.loggedFilms.children.length,1);
+  assert.equal(run('state.month'),'2026-11');
+  assert.match(el.loggedFilms.children[0].textContent,/Film "Two"/);
+  assert.throws(()=>run("parseDiaryCSV('Review,Date\\ntext,2026',[])"));
+  console.log('Swipes, crossfades, rewatch, two recap actions, month selection and CSV parsing passed');
+
+  console.log('19 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
