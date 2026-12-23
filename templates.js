@@ -388,27 +388,67 @@ X.diary=function(c,D){
 
 function verticalTitle(c,title,x,y,length){
   c.save();c.translate(x,y+length);c.rotate(-Math.PI/2);
-  c.font='700 188px "DIN Condensed","Arial Narrow",'+IN;
-  const text=title.toUpperCase(),measure=c.measureText(text);
-  const ratio=measure.width/(measure.actualBoundingBoxAscent+measure.actualBoundingBoxDescent||140);
-  // Long titles use two lines along the spine, preserving the poster's aspect ratio.
+  c.textAlign='left';c.font='700 188px "DIN Condensed","Arial Narrow",'+IN;
+  const text=title.toUpperCase().trim().replace(/\s+/g,' ');
+  const m=c.measureText(text),height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent||140;
+  // Compare all word boundaries. A hyphenated word can straddle the midpoint
+  // and defeat a fixed half-width wrap, leaving a very compressed single line.
   let rows=[text];
-  if(ratio>13){
-    const parts=lines(c,text,measure.width*.58);
-    if(parts.length===2)rows=parts;
+  if(m.width/height>12){
+    const pair=balancedPair(c,text.split(' '),Infinity);
+    if(pair)rows=pair;
+    if(!pair||rows.some(row=>c.measureText(row).width>25*height)){
+      rows=lines(c,text,Math.max(22*height,m.width/4));
+    }
   }
-  const height=rows.length===2?61:130;
-  rows.forEach((row,i)=>{
-    const natural=c.measureText(row).width;
-    const width=Math.min(length,natural*height/140*1.75);
-    printLabel(c,row,(length-width)/2,i*69,width,height);
-  });
+  // Use a common size and baseline for the entire spine. Scale both axes
+  // together when space is tight so lettering keeps its natural proportions.
+  const metrics=rows.map(row=>c.measureText(row));
+  const ascent=Math.max(...metrics.map(m=>m.actualBoundingBoxAscent));
+  const descent=Math.max(...metrics.map(m=>m.actualBoundingBoxDescent));
+  const widths=metrics.map(m=>m.actualBoundingBoxLeft+m.actualBoundingBoxRight);
+  const gap=rows.length>2?6:10,ink=ascent+descent;
+  const longest=Math.max(...widths);
+  const scale=Math.min((130-gap*(rows.length-1))/(rows.length*ink),length/longest);
+  if(Number.isFinite(scale)&&scale>0){
+    // Preserve the broad single-line treatment on short, condensed titles.
+    // Longer rows can expand slightly to meet the poster edges, never squeeze.
+    const scaleX=Math.min(scale*(rows.length===1?1.75:1.28),length/longest);
+    const step=ink*scale+gap,top=(130-rows.length*step+gap)/2;
+    rows.forEach((row,i)=>{
+      const width=widths[i]*scaleX;
+      c.save();c.translate((length-width)/2,top+i*step);c.scale(scaleX,scale);
+      c.fillText(row,metrics[i].actualBoundingBoxLeft,ascent);
+      c.restore();
+    });
+  }
+  c.restore();
+}
+// Hang the opening mark beside the first line. One uniform scale keeps both
+// curves intact even when the phone substitutes a different review font.
+function spineQuote(c,x,baseline,size,color){
+  const cap=c.measureText('H').actualBoundingBoxAscent||size*.74;
+  const scale=size/30;
+  c.save();
+  c.translate(x-8-24*scale,baseline-cap);
+  c.scale(scale,scale);
+  c.fillStyle=color;
+  for(let i=0;i<2;i++){
+    c.beginPath();
+    c.moveTo(10,0);
+    c.bezierCurveTo(4,2,0,7,0,13);
+    c.bezierCurveTo(0,17,2,19,5.5,19);
+    c.bezierCurveTo(8.5,19,10.5,17,10.5,14);
+    c.bezierCurveTo(10.5,11,8.3,9,5,9);
+    c.quadraticCurveTo(6,5,11,2);
+    c.closePath();c.fill();c.translate(13,0);
+  }
   c.restore();
 }
 X.vertical=function(c,D){
-  const ink='#1a1c19',left=120,right=960,x=280,w=right-x,h=w*1.5;
+  const ink=D.spineDark?'#f6f3ec':'#1a1c19',left=120,right=960,x=280,w=right-x,h=w*1.5;
   const y=D.review?335:430;
-  c.save();c.fillStyle='#f6f3ec';c.fillRect(0,0,W,H);
+  c.save();c.fillStyle=D.spineDark?'#131315':'#f6f3ec';c.fillRect(0,0,W,H);
   printDots(c,left+2,y-55,18.5);
   c.fillStyle=ink;
   verticalTitle(c,D.title,left,y,h);
@@ -421,18 +461,20 @@ X.vertical=function(c,D){
   const ratingY=y+h+66,icons=ratingWidth(D,19);
   starRow(c,D,x,ratingY,19,'left');
   c.fillStyle=ink;c.textAlign='right';c.font='500 35px '+IN;
-  c.fillText(oneLine(c,'@'+D.user,w-icons-24),right,ratingY+12);
+  const radius=26,gap=12;
+  const handle=oneLine(c,'@'+D.user,w-icons-24-(D.avatar?radius*2+gap:0));
+  if(D.avatar)circ(c,D.avatar,right-c.measureText(handle).width-gap-radius,ratingY,radius);
+  c.fillText(handle,right,ratingY+12);
   if(D.review){
     c.fillRect(x,ratingY+50,w,2);
-    const start=ratingY+120;
-    const f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),RV.sz([46,42,38,34]),w,start,1720,1.38);
+    const start=ratingY+105;
+    const sizes=RV.sz([29,27,25,23]).map(s=>Math.max(21,s));
+    const f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),sizes,w,start,1720,1.42);
     c.font=RV.st('italic 400')+' '+f.s+'px '+RV.fam;c.textAlign='left';
     const pair=f.rows.length===2&&!D.review.includes('\n')&&balancedPair(c,D.review.split(/\s+/),w,true);
     if(pair)pair.forEach((line,i)=>c.fillText(line,x,start+i*f.lh));
     else para(c,D.review,x,start,w,f.lh,f.n);
-    const cap=c.measureText('H').actualBoundingBoxAscent||f.s*.74;
-    c.font='100px Georgia,serif';c.fillStyle='#e45732';
-    printLabel(c,'“',left,start-cap,cap*1.22,cap);
+    if(!/^["“«「]/.test(D.review))spineQuote(c,x,start,f.s,D.spineDark?'#ff8457':'#e45732');
   }
   c.restore();
 };

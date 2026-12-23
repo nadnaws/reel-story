@@ -29,7 +29,7 @@ const sampleUrl='https://letterboxd.com/film/past-lives/';
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 function blank(){
   return {url:'',ty:'review',ti:'',us:'',yr:'',dr:'',dt:today(),rv:'',it:'',s1:'',s2:'',s3:'',lbl:'',
-    liked:false,rewatch:false,rating:0,logs:[],month:'',font:'serif',diaryFont:'hand',style:firstFilm,color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[],stills:[]};
+    liked:false,rewatch:false,rating:0,logs:[],month:'',font:'serif',diaryFont:'hand',spineDark:false,style:firstFilm,color:'#ff8047',poster:'',bg:'',avatar:'',posters:[],backs:[],portraits:[],crop:null,favorites:[],stills:[]};
 }
 function sample(){
   return {...blank(),url:sampleUrl,ty:'film',ti:'Past Lives',yr:'2023',dr:'Celine Song',us:'cinephile',rv:'Some people stay with you, even when they don’t.',rating:4.5,liked:true,
@@ -62,6 +62,10 @@ function remember(group=''){
 function change(patch,group=''){
   remember(group);Object.assign(state,patch);
   if(patch.ty||patch.style)ensureStyle();
+  // A draft opened in a different style may only have the reviewer's handle.
+  if(patch.style==='vertical'&&!loading&&!media.avatar&&!state.avatarRemoved){
+    loadFilmAvatar(generation);
+  }
   refresh();persist();
 }
 function restore(stack,other){
@@ -269,7 +273,8 @@ async function loadAvatar(version,delay){
   if(state.ty==='list'||state.avatarRemoved)return null;
   const source=state.avatar||'',user=state.us.trim().replace(/^@/,'');
   const photo=await load(source);
-  if(version!==generation||photo||!(state.ty==='profile'||isSummary())||source.startsWith('data:')||
+  const spine=state.style==='vertical'&&!(state.url===sampleUrl&&user==='cinephile');
+  if(version!==generation||photo||!(state.ty==='profile'||isSummary()||spine)||source.startsWith('data:')||
     missingPictures.has(state)||typeof previewWatches!=='undefined'||
     !/^[a-z0-9_]{1,40}$/i.test(user))return photo;
   // Manual profile edits and older drafts may have a username but no picture.
@@ -291,6 +296,14 @@ async function loadAvatar(version,delay){
   }catch{return null}
   finally{clearTimeout(timeout);if(avatarRequest===controller)avatarRequest=null}
 }
+async function loadFilmAvatar(version,delay=0){
+  loading=true;setActions();
+  const avatar=await loadAvatar(version,delay);
+  if(version!==generation)return;
+  media.avatar=avatar;loading=false;
+  $('remove').hidden=!state.avatar;
+  setActions();schedule();
+}
 async function loadMedia(avatarDelay=0){
   avatarRequest?.abort();
   $('photoStatus').textContent='';
@@ -302,10 +315,7 @@ async function loadMedia(avatarDelay=0){
   if(film){
     // Resolve independent layers as they arrive, including on the first import.
     const artwork=['poster','bg'].map(key=>chooseArt(key,state[key],null,true));
-    const avatar=await loadAvatar(version,avatarDelay);
-    if(version!==generation)return;
-    media.avatar=avatar;loading=false;setActions();schedule();
-    await Promise.all(artwork);
+    await Promise.all([...artwork,loadFilmAvatar(version,avatarDelay)]);
     return;
   }
   const stills=state.ty==='profile'?state.stills.map(load):[];
@@ -337,7 +347,7 @@ function data(crop=state.crop){
   return {type:s.ty,title:s.ty==='profile'?'@'+user:s.ti.trim()||'Untitled',user,year:s.yr,dir:s.dr,date:s.dt,
     rating:s.rating,liked:s.liked,rewatch:s.rewatch,logs:s.logs,month:s.month,fromFile:s.fromFile,review:s.rv.trim(),items:s.it.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,s.ty==='list'?10:4),
     label:(s.lbl||'Four favorites').toUpperCase(),stats:[[s.s1,'Films'],[s.s2,'This year'],[s.s3,'Lists']],
-    poster,bg:bg||poster,crop:media.bg&&!pendingArt.bg?.preview?crop:null,avatar:media.avatar,favs:media.favs||[],stills:media.stills||[]};
+    poster,bg:bg||poster,crop:media.bg&&!pendingArt.bg?.preview?crop:null,avatar:media.avatar,spineDark:s.spineDark,favs:media.favs||[],stills:media.stills||[]};
 }
 // Split on rendered line boundaries so each page stays inside the review area.
 let slide=0,slides=[],paginationKey='';
@@ -600,6 +610,8 @@ for(const [color,name] of Object.entries(palettes)){
 }
 $('custom').oninput=e=>change({color:e.target.value},'color');
 for(const b of $('fonts').children)b.onclick=()=>change(state.style==='diary'?{diaryFont:b.dataset.f}:{font:b.dataset.f});
+$('spineLight').onclick=()=>{if(state.spineDark)change({spineDark:false})};
+$('spineDark').onclick=()=>{if(!state.spineDark)change({spineDark:true})};
 $('lk').onclick=()=>change({liked:!state.liked});
 function drawRatingControl(value){
   const ctx=$('starControl').getContext('2d');
@@ -656,6 +668,8 @@ function refresh(){
     :'One film per line. Add a year in parentheses, as in Past Lives (2023).';
   $('linkCopy').hidden=!state.url;
   $('accents').hidden=!['ranked','paper','score'].includes(state.style);
+  $('spineMode').hidden=state.style!=='vertical';
+  pressed($('spineLight'),!state.spineDark);pressed($('spineDark'),!!state.spineDark);
   $('rate').value=state.rating;$('score').textContent=state.rating?state.rating.toFixed(1):'—';
   drawRatingControl(state.rating);drawLikeControl(state.liked);
   $('count').textContent=state.rv.length+' characters';
@@ -688,10 +702,14 @@ for(const key of fields)$(key).addEventListener(key==='ty'?'change':'input',()=>
     }
     change(patch);loadMedia();
     if(!isFilm()&&!isSummary())findFavorites();
-  }else if(key==='us'&&(state.ty==='profile'||isSummary())&&!state.avatar.startsWith('data:')){
+  }else if(key==='us'&&state.ty!=='list'&&!state.avatar.startsWith('data:')){
     missingPictures.delete(state);
     change({us:$('us').value,avatar:'',avatarRemoved:false},key);
-    loadMedia(450);
+    if(isFilm()){
+      avatarRequest?.abort();
+      media.avatar=null;
+      loadFilmAvatar(++generation,450);
+    }else loadMedia(450);
   }else if(key==='it'&&!isFilm()){
     const before=coverTitles(),after=coverTitles($('it').value);
     if(before===after)return change({it:$('it').value},key);
@@ -1001,7 +1019,7 @@ function applyImport(j,url){
   const d={...blank(),url,ty:j.type,ti:j.title||'',us:j.user||(j.type==='film'?diaryUsername:''),yr:j.year||'',dr:j.director||'',dt:j.date||today(),
     liked:!!j.liked,rewatch:!!j.rewatch,logs:j.logs||[],month:j.month||'',rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
     s1:j.stats?.films||'',s2:j.stats?.thisyear||'',s3:j.stats?.lists||'',lbl:j.label||'',avatar:j.avatar||'',
-    posters:j.posters||[],backs:j.backdrops||[],portraits:j.portraits||[],favorites:j.posters4||[],stills:j.stills||[],style:state.style,color:state.color,font:state.font,diaryFont:state.diaryFont};
+    posters:j.posters||[],backs:j.backdrops||[],portraits:j.portraits||[],favorites:j.posters4||[],stills:j.stills||[],style:state.style,color:state.color,font:state.font,diaryFont:state.diaryFont,spineDark:state.spineDark};
   if(d.ty==='summary')d.style=j.style;
   if(d.ty==='list')d.style='collection';
   if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style=firstFilm;

@@ -305,6 +305,35 @@ const run=source=>vm.runInContext(source,ctx);
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
   assert.equal(i,16);
+  // Measure the rotated ink in both thumbnail and Story coordinates.
+  {
+    const draw=run('verticalTitle');
+    const title='The Further Mis-Adventures of Cliff Booth';
+    for(const zoom of [1,.2]){
+      const pen=createCanvas(1080*zoom,1920*zoom).getContext('2d');
+      const rows=[];
+      pen.scale(zoom,zoom);
+      pen.fillText=function(text,x,y){
+        const m=this.getTransform(),ink=this.measureText(text);
+        assert(-m.b>=m.c-.001,'Spine squeezed the title');
+        assert(m.e+m.c*(y-ink.actualBoundingBoxAscent)>=120*zoom-.1);
+        assert(m.e+m.c*(y+ink.actualBoundingBoxDescent)<=250*zoom+.1);
+        assert(m.f+m.b*(x+ink.actualBoundingBoxRight)>=335*zoom-.1);
+        assert(m.f+m.b*(x-ink.actualBoundingBoxLeft)<=1355*zoom+.1);
+        rows.push(text);
+      };
+      draw(pen,title,120,335,1020);
+      assert.equal(rows.length,2);
+      assert.equal(rows.join(' '),title.toUpperCase());
+      rows.length=0;
+      draw(pen,'Past Lives',120,335,1020);
+      assert.deepEqual(rows,['PAST LIVES']);
+      rows.length=0;
+      draw(pen,'W'.repeat(100),120,335,1020);
+      assert.equal(rows.join(''),'W'.repeat(100));
+      assert(rows.length>1);
+    }
+  }
   // A watch in the first week of January crosses a calendar year on the diary.
   {
     const pen=elements.out.getContext('2d'),fill=pen.fillText,labels=[];
@@ -322,13 +351,38 @@ const run=source=>vm.runInContext(source,ctx);
     assert(hand.hidden);
     assert.equal(run('state.font'),'serif');
     const review=labels.find(t=>t.text.startsWith('Some people'));
-    assert(review.font.includes('italic 400 46px')&&review.font.includes('Newsreader'));
-    assert(labels.some(t=>t.text==='“'));
+    assert(review.font.includes('italic 400 29px')&&review.font.includes('Newsreader'));
+    assert(!elements.spineMode.hidden);
+    assert.equal(elements.spineLight['aria-pressed'],'true');
+    assert.deepEqual(pixel(elements.out,20,20),[246,243,236,255]);
+    const quoteInk=()=>{
+      const marks=[];
+      const {data}=pen.getImageData(120,1490,160,65);
+      for(let i=0;i<data.length;i+=4){
+        if(data[i]>205&&data[i+1]<170&&data[i+2]<110)marks.push([120+i/4%160,1490+Math.floor(i/640)]);
+      }
+      return marks;
+    };
+    const mark=quoteInk(),xs=mark.map(p=>p[0]),ys=mark.map(p=>p[1]);
+    assert(mark.length>130);
+    assert(review.x-Math.max(...xs)<=11&&review.x-Math.max(...xs)>=7);
+    assert(Math.max(...ys)-Math.min(...ys)>=16);
+    elements.spineDark.click();run('render()');
+    assert.equal(elements.spineDark['aria-pressed'],'true');
+    assert.deepEqual(pixel(elements.out,20,20),[19,19,21,255]);
+    // Edge antialiasing blends into a different background in dark mode.
+    assert(Math.abs(quoteInk().length-mark.length)<mark.length*.1);
     assert(labels.some(t=>t.text==='2023'&&t.x===960));
     run("state.rv='';state.ti='Up'");labels.length=0;run("render()");
-    assert(!labels.some(t=>t.text==='“'));
+    assert.equal(quoteInk().length,0);
     run("change({style:'diary'})");assert(!hand.hidden);
     assert.equal(run('state.diaryFont'),'mono');
+    assert(elements.spineMode.hidden);
+    run("render()");assert(pixel(elements.out,200,600)[0]>210);
+    run("change({style:'vertical'})");
+    assert.equal(elements.spineDark['aria-pressed'],'true');
+    elements.spineLight.click();run('render()');
+    assert.deepEqual(pixel(elements.out,20,20),[246,243,236,255]);
     pen.fillText=fill;
   }
   // Old Poster card drafts open in Spotlight with the same art, rating and review.
@@ -705,6 +759,27 @@ const run=source=>vm.runInContext(source,ctx);
   resolveOld({ok:true,json:async()=>({avatar:source})});await oldLookup;
   assert(run("media.avatar===poster&&state.avatar.startsWith('data:')"));
   console.log('Single bold handle, profile avatar lookup, PNG crop, explicit removal and stale lookup handling passed');
+  {
+    // Select Spine after a film with only a username has already loaded.
+    const lookups=[];
+    ctx.fetch=async url=>{lookups.push(url);return {ok:true,json:async()=>({avatar:source})}};
+    run("state={...blank(),us:'ana',ti:'Up',rv:'Still holds up.',rating:5,liked:true,rewatch:true};media={poster};loading=false;change({style:'vertical'})");
+    await settle();
+    assert.deepEqual(lookups,['/api/story?avatar=ana']);
+    assert(run("media.avatar===fixture"));
+    el.spineDark.click();
+    const png=await run("currentFile('png').arrayBuffer()");
+    out.getContext('2d').drawImage(await loadImage(Buffer.from(png)),0,0);
+    assert.deepEqual(pixel(out,20,20),[19,19,21,255]);
+    pen.font=run("'500 35px '+IN");
+    const photoX=Math.round(960-pen.measureText('@ana').width-38);
+    assert.deepEqual(pixel(out,photoX,1421),[40,121,222,255]);
+    assert.deepEqual(pixel(out,photoX-25,1396),[19,19,21,255]);
+    el.remove.click();await settle();run('render()');
+    assert.deepEqual(pixel(el.out,photoX,1421),[19,19,21,255]);
+    assert.equal(lookups.length,1);
+    console.log('Spine quote spacing, light and dark modes, profile photo and PNG export passed');
+  }
   // Hold back both originals. Selecting a loaded tile must paint its native
   // thumbnail now, without losing the other layer or making it exportable.
   {

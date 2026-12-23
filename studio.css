@@ -95,6 +95,14 @@ nav.dragging button{color:#f8f4f1}
  -webkit-mask-image:var(--fade);mask-image:var(--fade);
  padding:var(--clearance) var(--pad) 22px;scroll-padding-top:var(--clearance)
 }
+#spineMode{margin-left:auto;display:flex;padding:3px;background:var(--shine),#ffffff05;box-shadow:var(--edge);border-radius:30px}
+#spineMode button{height:38px;min-width:44px;padding:0 12px;gap:5px;border-radius:24px;font-size:13px;color:var(--sub)}
+#spineMode svg{width:16px;height:16px}
+#spineMode [aria-pressed=true]{background:#ffffff12;box-shadow:var(--edge);color:#ffad82}
+#spineMode:not([hidden])+#railControls{margin-left:10px}
+@media(max-width:370px),(max-width:435px) and (pointer:fine){
+ #spineMode span{display:none}
+}
 #railControls{display:flex;gap:4px}
 #railControls button{width:36px;height:36px;border-radius:50%;background:var(--shine),#ffffff05;box-shadow:var(--edge)}
 #railControls button:disabled{opacity:.32}
