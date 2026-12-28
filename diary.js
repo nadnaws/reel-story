@@ -9,12 +9,12 @@
   const guide=[
     ['What’s Premiere?', 'Turn your Letterboxd reviews, lists and profile into Instagram Stories.'],
     ['Pick a film', 'Enter your username to see recent watches, or paste a Letterboxd link.'],
-    ['Make it yours', 'Choose a style, swipe to change the backdrop, then tap Share story.']
+    ['Make it yours', 'Drag the poster, pinch to resize or swipe the background. Then tap Share story.']
   ];
   // Increment only for a feature announcement, independently of deployments.
   const edition=3;
   const highlights=[
-    ['Move your poster', 'Choose Adjust in Artwork, then drag or pinch to resize.'],
+    ['Move your poster', 'Drag or pinch right on the preview. On desktop, drag the corner to resize.'],
     ['Cover', 'Zoom and pan the full-screen poster to frame your favorite detail.'],
     [films.vertical, 'Switch between light and dark in Styles.']
   ];

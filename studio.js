@@ -333,7 +333,7 @@ async function loadMedia(avatarDelay=0){
     'No public picture loaded. Upload a photo or keep your initial.':'';
 }
 function setActions(){
-  const busy=loading||artBusy()||!!request;
+  const busy=loading||artBusy()||!!request||!!posterDrag?.moved;
   for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||busy;
   $('movePoster').hidden=!['cardreview','diary','vertical','score','sticker','poster'].includes(state.style);
   $('movePoster').disabled=busy||!media.poster;
@@ -401,6 +401,28 @@ function draw(target,style,crop=state.crop,options={}){
   try{X[style](c,d)}finally{c.restore()}
 }
 const reviewStyles=['cardreview','diary','ticket','vertical','score','quote','duotone','sticker'];
+const posterTarget=$('posterTarget');
+let livePoster,posterDrag,posterTick;
+function positionTarget(box,pose){
+  const w=box?box.w*pose.zoom:W,h=box?box.h*pose.zoom:H;
+  const x=box?box.x+pose.x-w/2:0,y=box?box.y+pose.y-h/2:0;
+  Object.assign(posterTarget.style,{left:100*x/W+'%',top:100*y/H+'%',width:100*w/W+'%',height:100*h/H+'%'});
+}
+function drawPreview(provisional){
+  livePoster=null;
+  const editable=!provisional&&media.poster&&isFilm();
+  draw(provisional?quickView:canvas,state.style,state.crop,{
+    onPoster:editable?(box,pose)=>{livePoster={box,pose}}:null
+  });
+  if(editable&&state.style==='poster')livePoster={box:null,pose:state.placements?.poster||centeredCrop};
+  posterTarget.hidden=!livePoster;
+  $('frame').classList.toggle('editable',!!livePoster);
+  $('frame').setAttribute('aria-label','Enlarge story'+
+    (livePoster?'. Drag the poster or pinch to resize':'')+
+    (usesBackdrop()&&state.backs.length>1?'. Swipe the background or use arrow keys to change backdrop':''));
+  if(livePoster)positionTarget(livePoster.box,livePoster.pose);
+  quickView.hidden=!provisional;canvas.hidden=provisional;
+}
 let lastStyle,lastSlide,lastBackdrop,blend,lastStills,warmTimer;
 const quickView=document.createElement('canvas');
 quickView.width=540;quickView.height=960;quickView.id='quickView';
@@ -419,6 +441,7 @@ function transitionPreview(){
 }
 function render(){
   if(loading&&isSummary()&&lastStyle)return;
+  if(posterDrag)endPosterDrag(false);
   paginate();
   $('slides').hidden=!slides.length;
   document.querySelector('.dimensions').hidden=!!slides.length;
@@ -436,8 +459,7 @@ function render(){
   clipped=false;
   // Display the smaller canvas directly. Never copy preview pixels into an export.
   const provisional=artBusy();
-  draw(provisional?quickView:canvas,state.style);
-  quickView.hidden=!provisional;canvas.hidden=provisional;
+  drawPreview(provisional);
   if(!provisional)prepare();
   if(styleChanged||lastBackdrop!==backdrop){
     clearTimeout(warmTimer);warmTimer=setTimeout(warmNeighbours,350);
@@ -649,7 +671,6 @@ $('rate').onpointerdown=e=>{
 };
 function refresh(){
   const film=isFilm(),profile=state.ty==='profile',summary=isSummary();
-  $('frame').setAttribute('aria-label',usesBackdrop()&&state.backs.length>1?'Enlarge story. Swipe or use arrow keys to change backdrop.':'Enlarge story');
   setActions();
   $('rewatch').hidden=!film;pressed($('rewatch'),!!state.rewatch);
   $('summaryOption').hidden=!summary;
@@ -862,6 +883,30 @@ function reposition(im,height,from,zoom,anchor,to){
   return {zoom,x:axis(from.x,a.dw,b.dw,W,anchor.x,to.x),
     y:axis(from.y,a.dh,b.dh,height,anchor.y,to.y)};
 }
+function storyPoint(view,e){
+  const r=view.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};
+}
+function gesture(pointers){
+  const [a,b]=pointers.values();
+  if(!b)return a;
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
+}
+function movePrint(box,pose,zoom,a,b){
+  // Keep the part of the print under the fingers at the pinch midpoint.
+  const ratio=zoom/pose.zoom;
+  return {zoom,x:b.x+(box.x+pose.x-a.x)*ratio-box.x,
+    y:b.y+(box.y+pose.y-a.y)*ratio-box.y};
+}
+function savePlacement(pose){
+  const initial=state.style==='poster'?centeredCrop:defaultPlacement;
+  const old=state.placements?.[state.style]||initial;
+  if(old.zoom===pose.zoom&&old.x===pose.x&&old.y===pose.y)return false;
+  const placements={...state.placements,[state.style]:pose};
+  if(pose.x===initial.x&&pose.y===initial.y&&pose.zoom===1)delete placements[state.style];
+  change({placements});
+  return true;
+}
 (()=>{
   const dialog=$('cropDialog'),view=$('cropView'),range=$('cropZoom');
   const pointers=new Map();
@@ -932,11 +977,7 @@ function reposition(im,height,from,zoom,anchor,to){
     dialog.close();
     const old=current();
     if(old.zoom===crop.zoom&&old.x===crop.x&&old.y===crop.y)return;
-    if(poster){
-      const placements={...state.placements,[state.style]:crop};
-      if(crop.x===initial().x&&crop.y===initial().y&&crop.zoom===1)delete placements[state.style];
-      change({placements});return;
-    }
+    if(poster)return savePlacement(crop);
     change({crop});
     const img=$('bd').children[state.backs.indexOf(state.bg)]?.firstElementChild;
     if(img)frameThumbnail(img,crop);
@@ -944,10 +985,7 @@ function reposition(im,height,from,zoom,anchor,to){
   dialog.onclose=()=>{pointers.clear();cancelAnimationFrame(raf)};
   function move(zoom,a,b){
     if(!moving)return preview(reposition(activeImage(),height,crop,zoom,a,b));
-    // Preserve the pinch midpoint, even while the two fingers travel together.
-    const ratio=zoom/crop.zoom;
-    preview({zoom,x:b.x+(box.x+crop.x-a.x)*ratio-box.x,
-      y:b.y+(box.y+crop.y-a.y)*ratio-box.y});
+    preview(movePrint(box,crop,zoom,a,b));
   }
   range.oninput=()=>{
     const center=moving?{x:box.x+crop.x,y:box.y+crop.y}:{x:W/2,y:height/2};
@@ -960,25 +998,16 @@ function reposition(im,height,from,zoom,anchor,to){
     e.preventDefault();
     move(crop.zoom,{x:0,y:0},{x:offset[0],y:offset[1]});
   };
-  function point(e){
-    const r=view.getBoundingClientRect();
-    return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};
-  }
-  function gesture(){
-    const [a,b]=pointers.values();
-    if(!b)return a;
-    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.hypot(a.x-b.x,a.y-b.y)};
-  }
   view.onpointerdown=e=>{
     if(e.button!==0||pointers.size>=2)return;
     view.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId,point(e));
+    pointers.set(e.pointerId,storyPoint(view,e));
   };
   view.onpointermove=e=>{
     if(!pointers.has(e.pointerId))return;
-    const a=gesture();
-    pointers.set(e.pointerId,point(e));
-    const b=gesture();
+    const a=gesture(pointers);
+    pointers.set(e.pointerId,storyPoint(view,e));
+    const b=gesture(pointers);
     const zoom=a.distance?Math.min(range.max/100,Math.max(range.min/100,crop.zoom*b.distance/a.distance)):crop.zoom;
     move(zoom,a,b);
   };
@@ -986,8 +1015,8 @@ function reposition(im,height,from,zoom,anchor,to){
 })();
 function artwork(){
   $('remove').hidden=!state.avatar;
-  $('artTip').textContent=!usesBackdrop()?'Tap Adjust to move or resize the poster before sharing.':
-    state.backs.length>1?'Swipe the story to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
+  $('artTip').textContent=!usesBackdrop()?'Drag or pinch the poster on the preview. Tap Adjust for precise sizing.':
+    state.backs.length>1?'Swipe the background to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
     const strip=$(id);
     if(strip.artItems===items&&(key==='poster'||strip.portraits===state.portraits)){
@@ -1170,23 +1199,96 @@ function cycleBackdrop(step){
   const tile=strip.artItems===images?strip.children[next]?.firstElementChild:null;
   chooseArt('bg',images[next],tile,false,true);
 }
+// Work on the small preview until release. Never write controls or temporary
+// pixels to the share canvas, and keep a whole pinch/drag in one undo step.
+function movePosterDrag(frame,e){
+  const drag=posterDrag;
+  if(!drag?.points.has(e.pointerId))return;
+  const {box,pose,points,grip}=drag;
+  if(!drag.moved){
+    if(points.size===1&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<4)return;
+    drag.moved=true;
+    blend?.cancel();$('outgoing').hidden=true;
+    frame.classList.add(grip?'resizing':'adjusting');setActions();
+  }
+  let a=gesture(points);
+  points.set(e.pointerId,storyPoint(frame,e));
+  let b=gesture(points);
+  let zoom=pose.zoom;
+  if(grip){
+    // Scale about the opposite corner. Full-bleed Cover instead zooms in place.
+    const w=box?.w||W,h=box?.h||H;
+    zoom+=((b.x-a.x)*w+(b.y-a.y)*h)/(w*w+h*h);
+    const anchor=box?{x:box.x+pose.x-w*pose.zoom/2,y:box.y+pose.y-h*pose.zoom/2}:{x:W/2,y:H/2};
+    a=b=anchor;
+  }else if(a.distance)zoom*=b.distance/a.distance;
+  zoom=Math.min(box?posterLimits(box):3,Math.max(box?0.25:1,zoom));
+  drag.pose=box?fitPlacement(box,movePrint(box,pose,zoom,a,b)):reposition(media.poster,H,pose,zoom,a,b);
+  cancelAnimationFrame(posterTick);
+  posterTick=requestAnimationFrame(()=>{
+    if(posterDrag!==drag)return;
+    draw(quickView,state.style,state.crop,{placement:drag.pose});
+    positionTarget(box,drag.pose);
+    quickView.hidden=false;canvas.hidden=true;
+  });
+}
+function endPosterDrag(commit){
+  const drag=posterDrag;
+  posterDrag=null;
+  cancelAnimationFrame(posterTick);
+  if(!drag?.moved)return;
+  $('frame').classList.remove('adjusting','resizing');
+  setActions();
+  if(commit&&state.style===drag.style&&savePlacement(drag.pose))return;
+  quickView.hidden=true;canvas.hidden=false;
+  positionTarget(drag.box,livePoster.pose);
+}
 for(const frame of [$('frame'),$('large')]){
+  const main=frame===$('frame');
   let swipe,swiped=false;
   frame.onpointerdown=e=>{
+    if(e.button!==0)return;
+    const grip=e.target===$('posterGrip');
+    const editable=main&&livePoster&&!loading&&!request&&!artBusy()&&state.style===lastStyle;
+    if(editable&&(posterDrag||grip||e.target===posterTarget||(!e.isPrimary&&swipe))){
+      if(!posterDrag){
+        posterDrag={...livePoster,style:state.style,points:new Map(),grip,startX:e.clientX,startY:e.clientY};
+        // Let the two fingers straddle a poster smaller than a fingertip.
+        if(!e.isPrimary&&swipe)posterDrag.points.set(swipe.id,storyPoint(frame,swipe));
+        swiped=false;swipe=null;
+      }
+      const points=posterDrag.points;
+      if(points.size===2)return;
+      points.set(e.pointerId,storyPoint(frame,e));
+      if(points.size===2){posterDrag.grip=false;swiped=true}
+      frame.setPointerCapture(e.pointerId);
+      return;
+    }
     swipe=null;swiped=false;
-    if(!e.isPrimary||e.button!==0||!usesBackdrop()||state.backs.length<2)return;
-    swipe={id:e.pointerId,x:e.clientX,y:e.clientY};
+    if(!e.isPrimary||(!editable&&(!usesBackdrop()||state.backs.length<2)))return;
+    swipe={id:e.pointerId,clientX:e.clientX,clientY:e.clientY};
     frame.setPointerCapture?.(e.pointerId);
   };
+  if(main)frame.onpointermove=e=>movePosterDrag(frame,e);
   frame.onpointerup=e=>{
+    if(main&&posterDrag?.points.has(e.pointerId)){
+      if(posterDrag.moved||!swiped)movePosterDrag(frame,e);
+      swiped=swiped||posterDrag.moved;
+      posterDrag.points.delete(e.pointerId);
+      if(!posterDrag.points.size)endPosterDrag(true);
+      return;
+    }
     if(swipe?.id!==e.pointerId)return;
-    const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;
+    const dx=e.clientX-swipe.clientX,dy=e.clientY-swipe.clientY;
     swipe=null;
     swiped=Math.hypot(dx,dy)>12;
     if(Math.abs(dx)>Math.max(26,Math.abs(dy)*1.4))cycleBackdrop(dx<0?1:-1);
   };
-  frame.onpointercancel=()=>{swipe=null;swiped=true};
-  if(frame===$('frame'))frame.onclick=e=>{if(!swiped||!e?.detail)showDialog(true);swiped=false};
+  frame.onpointercancel=frame.onlostpointercapture=e=>{
+    if(main&&posterDrag?.points.has(e.pointerId)){endPosterDrag(false);swiped=true}
+    if(swipe?.id===e.pointerId){swipe=null;swiped=true}
+  };
+  if(main)frame.onclick=e=>{if(!swiped||!e?.detail)showDialog(true)};
   frame.onkeydown=e=>{
     if(!usesBackdrop()||state.backs.length<2||!['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();cycleBackdrop(e.key==='ArrowRight'?1:-1);

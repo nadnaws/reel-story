@@ -145,7 +145,13 @@
   <section class="stage" aria-label="Preview">
     <div class="live"><i></i>Live preview</div>
     <button class="icon" id="expandBtn" title="Expand preview" aria-label="Expand preview"><svg><use href="#expand"/></svg></button>
-    <button id="frame" aria-label="Enlarge story"><canvas id="out" width="1080" height="1920" role="img" aria-label="Story preview"></canvas><canvas id="outgoing" aria-hidden="true" width="540" height="960" hidden></canvas></button>
+    <button id="frame" aria-label="Enlarge story">
+      <canvas id="out" width="1080" height="1920" role="img" aria-label="Story preview"></canvas>
+      <canvas id="outgoing" aria-hidden="true" width="540" height="960" hidden></canvas>
+      <span id="posterTarget" hidden aria-hidden="true">
+        <span id="posterGrip"><svg viewBox="0 0 24 24"><path d="M5 5h7M5 5v7M5 5l14 14m0 0v-7m0 7h-7"/></svg></span>
+      </span>
+    </button>
     <div id="slides" hidden>
       <button id="previousSlide" class="icon flip" aria-label="Previous review slide"><svg><use href="#nextIcon"/></svg></button>
       <span id="slideCount" aria-live="polite"></span>

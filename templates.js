@@ -288,10 +288,11 @@ function fitPlacement(box,pose){
     y:Math.max(dy-box.y,Math.min(H-dy-box.y,pose.y))};
 }
 function posterLayer(c,D,x,y,w,h,paint){
-  if(!D.placement)return paint();
+  if(!D.placement&&!D.onPoster)return paint();
   const box={x:x+w/2,y:y+h/2,w,h};
-  const pose=fitPlacement(box,D.placement);
+  const pose=D.placement?fitPlacement(box,D.placement):defaultPlacement;
   D.onPoster?.(box,pose);
+  if(!D.placement)return paint();
   c.save();
   c.translate(box.x+pose.x,box.y+pose.y);
   c.scale(pose.zoom,pose.zoom);

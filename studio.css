@@ -198,6 +198,20 @@ footer{margin-top:var(--gap);padding-bottom:12px}
 #expandBtn{right:24px;top:17px;color:#efeff3}
 #frame{position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;width:min(calc((100cqh - 112px) * .5625),82cqw,486px);border-radius:14px;overflow:hidden;box-shadow:0 24px 55px #0009,0 0 0 1px #ffffff24;cursor:zoom-in}
 #out,#quickView{width:100%;height:auto;display:block}
+#frame.editable{touch-action:none}
+#posterTarget{position:absolute;z-index:1;cursor:grab;border-radius:4px}
+#posterGrip{display:none;position:absolute;right:0;bottom:0;align-items:center;justify-content:center;cursor:nwse-resize;width:26px;height:26px;border-radius:50%;background:#151517dc;color:white;box-shadow:var(--edge),0 2px 8px #0005}
+#posterGrip svg{width:15px;height:15px;pointer-events:none}
+#frame.adjusting,#frame.adjusting #posterTarget{cursor:grabbing}
+#frame.adjusting #posterTarget{outline:1.5px solid #fff9;outline-offset:-1px}
+@media(hover:hover) and (pointer:fine){
+ #posterTarget:hover,#frame.resizing #posterTarget{outline:1.5px solid #fffb;outline-offset:-1px}
+ #posterTarget:hover #posterGrip,#frame.resizing #posterGrip{display:flex}
+ #frame.resizing,#frame.resizing #posterTarget{cursor:nwse-resize}
+}
+@media(pointer:coarse){
+ #posterTarget::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max(100%,44px);height:max(100%,44px)}
+}
 .dimensions{bottom:20px;gap:9px;font-size:12px;letter-spacing:.15px;font-variant-numeric:tabular-nums}
 .dimensions svg{width:14px;height:14px}
 .dimensions em{width:3px;height:3px;border-radius:50%;background:#77777e}

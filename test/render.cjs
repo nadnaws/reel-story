@@ -32,6 +32,8 @@ for(const [,f] of html.matchAll(/<button data-f="(\w+)"/g)){
 elements.cropView=element('canvas');elements.cropView.width=540;elements.cropView.height=960;
 elements.largeCanvas=element('canvas');elements.largeCanvas.width=1080;elements.largeCanvas.height=1920;
 elements.out=element('canvas');elements.out.width=1080;elements.out.height=1920;
+elements.frame.getBoundingClientRect=()=>({left:30,top:40,width:180,height:320});
+elements.frame.setPointerCapture=()=>{};
 const dock=element('nav');
 dock.style={setProperty(k,v){this[k]=v},removeProperty(k){delete this[k]}};
 dock.setPointerCapture=id=>dock.captured=id;
@@ -338,6 +340,56 @@ const run=source=>vm.runInContext(source,ctx);
     assert.deepEqual(Buffer.from(await attachments[0].arrayBuffer()),before);
     run("state=sample();media={poster,bg,favs:[]};recent.length=future.length=0;refresh()");
     console.log('Poster gestures, bounds, undo, independent layouts, Cover crop and single-image sharing passed');
+  }
+  {
+    const {frame,posterTarget:target,posterGrip:grip,out,modal}=elements;
+    const pt=(x,y,id=1,hit=target)=>({clientX:30+x,clientY:40+y,button:0,pointerId:id,isPrimary:id===1,target:hit});
+    const oldFrame=ctx.requestAnimationFrame;
+    ctx.requestAnimationFrame=fn=>fn();
+    run("state={...sample(),backs:['assets/still.jpg','other']};media={poster:printArt,bg};loading=false;refresh();render()");
+    assert(!target.hidden&&parseFloat(target.style.width)>35);
+    const initial=out.toBuffer('image/png');
+    frame.onpointerdown(pt(90,110));frame.onpointermove(pt(92,110));
+    frame.onpointerup(pt(92,110));
+    assert(!run('state.placements'));
+    modal.showModal=()=>modal.open=true;
+    frame.onclick({detail:1});assert(modal.open);modal.open=false;
+    frame.onpointerdown(pt(90,110));frame.onpointermove(pt(55,110));
+    assert(out.hidden&&elements.sh.disabled);
+    assert.deepEqual(out.toBuffer('image/png'),initial);
+    frame.onpointercancel(pt(55,110));
+    assert(!out.hidden&&!elements.sh.disabled&&!run('state.placements'));
+    frame.onpointerdown(pt(90,110));frame.onpointermove(pt(120,115));frame.onpointerup(pt(126,120));
+    frame.onclick({detail:1});assert(!modal.open);
+    assert.equal(run('state.bg'),'assets/still.jpg');
+    assert.equal(run('recent.length'),1);
+    assert.equal(run('state.placements.cardreview.x'),216);
+    assert.equal(run('state.placements.cardreview.y'),60);
+    const file=await run('currentFile().arrayBuffer()');
+    assert.deepEqual(Buffer.from(file),out.toBuffer('image/png'));
+    assert(!initial.equals(Buffer.from(file)));
+    // Start outside a small print. A second finger takes over the swipe,
+    // then the remaining finger continues to drag without jumping.
+    frame.onpointerdown(pt(76,120,1,out));frame.onpointerdown(pt(176,120,2,out));
+    frame.onpointermove(pt(126,120,2));frame.onpointerup(pt(126,120,2));
+    frame.onlostpointercapture(pt(126,120,2));
+    frame.onpointermove(pt(80,125));frame.onpointerup(pt(80,125));
+    assert.equal(run('recent.length'),2);
+    assert.equal(run('state.placements.cardreview.zoom'),.5);
+    assert.equal(run('state.bg'),'assets/still.jpg');
+    assert(!elements.sh.disabled&&!out.hidden);
+    frame.onpointerdown(pt(120,150,1,grip));frame.onpointermove(pt(136,174,1,grip));
+    frame.onpointerup(pt(136,174,1,grip));
+    assert(run('state.placements.cardreview.zoom')>.5);
+    assert.equal(run('recent.length'),3);
+    run("change({style:'poster'})");
+    frame.onpointerdown(pt(60,120));frame.onpointerdown(pt(120,120,2));
+    frame.onpointermove(pt(150,120,2));frame.onpointerup(pt(150,120,2));frame.onpointerup(pt(60,120));
+    assert.equal(run('state.placements.poster.zoom'),1.5);
+    run("change({style:'ticket'})");assert(target.hidden);
+    ctx.requestAnimationFrame=oldFrame;
+    run("state=sample();media={poster,bg,favs:[]};recent.length=future.length=0;refresh();render()");
+    console.log('Live poster tap, drag, pinch, resize handle, cancellation, undo grouping and export passed');
   }
   const grid=createCanvas(1080,1536),c=grid.getContext('2d');
   const keys=run('[...Object.keys(films),...Object.keys(profiles),...Object.keys(lists)]');
