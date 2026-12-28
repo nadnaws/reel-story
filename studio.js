@@ -333,7 +333,10 @@ async function loadMedia(avatarDelay=0){
     'No public picture loaded. Upload a photo or keep your initial.':'';
 }
 function setActions(){
-  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||loading||artBusy()||!!request;
+  const busy=loading||artBusy()||!!request;
+  for(const id of ['sh','export','jpg','png','copy'])$(id).disabled=(state.style==='marquee'&&!!media.stillsPending)||busy;
+  $('movePoster').hidden=!['cardreview','diary','vertical','score','sticker','poster'].includes(state.style);
+  $('movePoster').disabled=busy||!media.poster;
   $('frame').setAttribute('aria-busy',String(artBusy()));
   $('reframe').disabled=loading||!!pendingArt.bg||!!request||!media.bg;
   $('expandBtn').disabled=loading&&isSummary();
@@ -380,11 +383,13 @@ function showSlide(index){
 }
 $('previousSlide').onclick=()=>showSlide(slide-1);
 $('nextSlide').onclick=()=>showSlide(slide+1);
-function draw(target,style,crop=state.crop){
+function draw(target,style,crop=state.crop,options={}){
   const c=target.getContext('2d');
   c.save();c.scale(target.width/W,target.height/H);c.clearRect(0,0,W,H);
   accent=state.color;setRV(reviewFont(style));
   const d=data(crop);
+  d.placement=options.placement||state.placements?.[style];
+  d.onPoster=options.onPoster;
   if(isSummary()&&style!==state.style){
     const images=new Map(state.favorites.map((url,i)=>[url,d.favs[i]]));
     d.favs=summaryCovers(state.logs,style,state.month).map(url=>images.get(url));
@@ -860,26 +865,34 @@ function reposition(im,height,from,zoom,anchor,to){
 (()=>{
   const dialog=$('cropDialog'),view=$('cropView'),range=$('cropZoom');
   const pointers=new Map();
-  let crop,height,overlay,raf;
+  let crop,height,overlay,raf,poster,moving,box;
+  function activeImage(){return poster?media.poster:media.bg}
+  function initial(){return moving?defaultPlacement:centeredCrop}
+  function current(){return (poster?state.placements?.[state.style]:state.crop)||initial()}
   function paint(){
     if(!dialog.open)return;
-    if(overlay)draw(view,state.style,crop);
+    if(poster&&overlay)draw(view,state.style,state.crop,{placement:crop,onPoster:(bounds,pose)=>{
+      box=bounds;crop=pose;
+    }});
+    else if(overlay)draw(view,state.style,crop);
     else{
       const c=view.getContext('2d');
       c.fillStyle='#080809';c.fillRect(0,0,view.width,view.height);
-      bgImage(c,{bg:media.bg,crop},0,0,view.width,height*view.height/H);
+      bgImage(c,{bg:activeImage(),crop},0,0,view.width,height*view.height/H);
     }
   }
   function preview(next){
-    crop=next;
+    crop=moving?fitPlacement(box,next):next;
     range.value=Math.round(crop.zoom*100);
     $('cropPercent').textContent=range.value+'%';
     const quality=$('cropQuality');
     // Ticket intentionally blurs a quarter-size layer.
-    const limit=nativeZoom(media.bg,W,height)*(state.style==='ticket'?4:1);
+    const limit=moving?nativeZoom(media.poster,box.w,box.h):
+      nativeZoom(activeImage(),W,height)*(state.style==='ticket'?4:1);
     const soft=crop.zoom>limit;
     const max=Math.floor(limit*100);
-    const message=limit<1?'Low resolution · Try a larger image':
+    const message=moving?(soft?'May look soft at this size':'Full resolution'):
+      limit<1?'Low resolution · Try a larger image':
       soft?'May look soft · Zoom out to '+max+'%':
       max>=300?'Full resolution at any zoom':'Full resolution up to '+max+'% zoom';
     if(quality.textContent!==message)quality.textContent=message;
@@ -887,37 +900,65 @@ function reposition(im,height,from,zoom,anchor,to){
     pressed($('cropLayout'),overlay);
     cancelAnimationFrame(raf);raf=requestAnimationFrame(paint);
   }
-  $('reframe').onclick=()=>{
-    if(!media.bg||loading||pendingArt.bg)return;
+  function openEditor(editPoster){
+    if(loading||request)return;
+    if(editPoster?($('movePoster').hidden||!media.poster||artBusy()):(!media.bg||pendingArt.bg))return;
     pointers.clear();
-    height=backdropHeights[state.style]||H;
-    overlay=usesBackdrop();
-    $('cropLayout').hidden=!overlay;
-    dialog.showModal();preview(state.crop||centeredCrop);
+    poster=editPoster;moving=poster&&state.style!=='poster';
+    height=poster?H:backdropHeights[state.style]||H;
+    overlay=poster||usesBackdrop();
+    $('cropTitle').textContent=moving?'Adjust poster':poster?'Frame poster':'Frame backdrop';
+    view.setAttribute('aria-label',poster?'Poster position':'Backdrop position');
+    $('cropHint').textContent=moving?'Drag to move · Pinch to resize':'Drag to move · Pinch to zoom';
+    $('zoomLabel').textContent=moving?'Size':'Zoom';
+    $('cropCenter').hidden=!moving;
+    $('cropLayout').hidden=moving||!overlay;
+    range.min=moving?25:100;
+    dialog.showModal();
+    crop=current();
+    // Read the live frame once, including review-dependent Spotlight sizing.
+    if(moving){paginate();paint()}
+    range.max=moving?Math.round(100*posterLimits(box)):300;
+    preview(crop);
     reveal(view,{opacity:.7,transform:'scale(.98)'});
-  };
+  }
+  $('reframe').onclick=()=>openEditor(false);
+  $('movePoster').onclick=()=>openEditor(true);
   $('cropCancel').onclick=()=>dialog.close();
-  $('cropReset').onclick=()=>preview(centeredCrop);
+  $('cropReset').onclick=()=>preview(initial());
+  $('cropCenter').onclick=()=>preview({x:W/2-box.x,y:H/2-box.y,zoom:crop.zoom});
   $('cropLayout').onclick=()=>{overlay=!overlay;preview(crop)};
   $('cropApply').onclick=()=>{
     dialog.close();
-    const old=state.crop||centeredCrop;
+    const old=current();
     if(old.zoom===crop.zoom&&old.x===crop.x&&old.y===crop.y)return;
+    if(poster){
+      const placements={...state.placements,[state.style]:crop};
+      if(crop.x===initial().x&&crop.y===initial().y&&crop.zoom===1)delete placements[state.style];
+      change({placements});return;
+    }
     change({crop});
     const img=$('bd').children[state.backs.indexOf(state.bg)]?.firstElementChild;
     if(img)frameThumbnail(img,crop);
   };
   dialog.onclose=()=>{pointers.clear();cancelAnimationFrame(raf)};
+  function move(zoom,a,b){
+    if(!moving)return preview(reposition(activeImage(),height,crop,zoom,a,b));
+    // Preserve the pinch midpoint, even while the two fingers travel together.
+    const ratio=zoom/crop.zoom;
+    preview({zoom,x:b.x+(box.x+crop.x-a.x)*ratio-box.x,
+      y:b.y+(box.y+crop.y-a.y)*ratio-box.y});
+  }
   range.oninput=()=>{
-    const center={x:W/2,y:height/2};
-    preview(reposition(media.bg,height,crop,+range.value/100,center,center));
+    const center=moving?{x:box.x+crop.x,y:box.y+crop.y}:{x:W/2,y:height/2};
+    move(+range.value/100,center,center);
   };
   view.onkeydown=e=>{
     const step=e.shiftKey?100:32;
     const offset={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key];
     if(!offset)return;
     e.preventDefault();
-    preview(reposition(media.bg,height,crop,crop.zoom,{x:0,y:0},{x:offset[0],y:offset[1]}));
+    move(crop.zoom,{x:0,y:0},{x:offset[0],y:offset[1]});
   };
   function point(e){
     const r=view.getBoundingClientRect();
@@ -938,14 +979,14 @@ function reposition(im,height,from,zoom,anchor,to){
     const a=gesture();
     pointers.set(e.pointerId,point(e));
     const b=gesture();
-    const zoom=a.distance?Math.min(3,Math.max(1,crop.zoom*b.distance/a.distance)):crop.zoom;
-    preview(reposition(media.bg,height,crop,zoom,a,b));
+    const zoom=a.distance?Math.min(range.max/100,Math.max(range.min/100,crop.zoom*b.distance/a.distance)):crop.zoom;
+    move(zoom,a,b);
   };
   view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>pointers.delete(e.pointerId);
 })();
 function artwork(){
   $('remove').hidden=!state.avatar;
-  $('artTip').textContent=!usesBackdrop()?`This style uses the poster. Try ${films.cardreview} or ${films.quote} to see your backdrop.`:
+  $('artTip').textContent=!usesBackdrop()?'Tap Adjust to move or resize the poster before sharing.':
     state.backs.length>1?'Swipe the story to change backdrops. Tap Frame to adjust the crop.':state.backs.length?'Tap Frame to position the backdrop. Uploads stay on your device.':'Import a film or upload a backdrop to frame it.';
   for(const [id,key,items] of [['pp','poster',state.posters],['bd','bg',state.backs]]){
     const strip=$(id);
@@ -971,6 +1012,7 @@ function artwork(){
       b.onclick=()=>{
         if(state[key]===src&&media[key]&&!pendingArt[key]){
           if(key==='bg')$('reframe').click();
+          else if(!$('movePoster').hidden)$('movePoster').click();
           return;
         }
         chooseArt(key,src,img);

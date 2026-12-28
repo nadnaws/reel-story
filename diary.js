@@ -12,11 +12,11 @@
     ['Make it yours', 'Choose a style, swipe to change the backdrop, then tap Share story.']
   ];
   // Increment only for a feature announcement, independently of deployments.
-  const edition=2;
+  const edition=3;
   const highlights=[
-    ['Diary', 'See your watch date circled beside a taped-in poster.'],
-    ['Handwriting', 'Choose Hand under Review to write on the lines of your diary.'],
-    [films.vertical, 'Frame your poster with a sideways film title and a short quote.']
+    ['Move your poster', 'Choose Adjust in Artwork, then drag or pinch to resize.'],
+    ['Cover', 'Zoom and pan the full-screen poster to frame your favorite detail.'],
+    [films.vertical, 'Switch between light and dark in Styles.']
   ];
   const seenKey=demo?'premiere.preview.features':'premiere.features';
   const spot=$('spotlight');
