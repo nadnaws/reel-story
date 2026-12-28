@@ -1,5 +1,6 @@
 // GET /api/img?u=<image url>  -> same-origin proxy so the canvas can export PNGs
 const { pipeline } = require('node:stream/promises');
+const {allowed} = require('../lib/backdrops');
 
 module.exports = async (req, res) => {
   try {
@@ -7,8 +8,11 @@ module.exports = async (req, res) => {
     const signal = AbortSignal.timeout(10000);
     // Some avatar URLs redirect to another CDN size. Validate every hop.
     for (let hop=0; hop<3; hop++) {
-      if (u.protocol !== 'https:' || u.port || u.username || u.password || !/^(image\.tmdb\.org|[a-z0-9-]+\.ltrbxd\.com)$/.test(u.hostname)) return res.status(400).end();
-      r = await fetch(u, {signal, redirect:'manual', headers:{'user-agent':'Mozilla/5.0 (compatible; ReelStory/1.0)', referer:'https://letterboxd.com/'}});
+      const standard=/^(image\.tmdb\.org|[a-z0-9-]+\.ltrbxd\.com)$/.test(u.hostname);
+      if (u.protocol !== 'https:' || u.port || u.username || u.password || !(standard || allowed(u.href))) return res.status(400).end();
+      const headers={'user-agent':'Mozilla/5.0 (compatible; ReelStory/1.0)'};
+      if(standard)headers.referer='https://letterboxd.com/';
+      r = await fetch(u, {signal, redirect:'manual', headers});
       if (![301,302,303,307,308].includes(r.status)) break;
       const target = r.headers.get('location');
       if (!target) return res.status(502).end();

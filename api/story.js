@@ -1,4 +1,5 @@
 // GET /api/story?url=<letterboxd link>  ->  JSON used by the studio page
+const {stills:curatedStills} = require('../lib/backdrops');
 const UA = 'Mozilla/5.0 (compatible; ReelStory/1.0)';
 const dec = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(Math.min(0x10ffff,parseInt(h, 16))))
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Math.min(0x10ffff,+d)))
@@ -101,7 +102,6 @@ function listFilmTitles(html){
   }
   return titles;
 }
-const LANGS = 'en,null,hi,ta,te,ml,kn,bn,mr,pa,ur,ko,ja,zh,fr,es,de,it,pt,ru,tr,ar,th,id,pl,nl,sv,da,no,fi,el,he,fa,vi,cs,hu,ro,uk';
 const movieId = value => /^[1-9]\d*$/.test(value) ? String(value) : '';
 function filmIdentity(html) {
   // Sidebar recommendations also carry IDs. Only the page's own ID is valid.
@@ -145,7 +145,7 @@ async function tmdb(title, year, id, mode='film') {
   const B = 'https://image.tmdb.org/t/p/';
   if (mode === 'list') return {poster:f.poster_path ? B+'w500'+f.poster_path : ''};
   const [im, cr] = await Promise.all([
-    j('/movie/' + f.id + '/images?include_image_language=' + LANGS).catch(() => ({})),
+    j('/movie/' + f.id + '/images').catch(() => ({})),
     profile ? {} : j('/movie/' + f.id + '/credits').catch(() => ({}))
   ]);
   if ([im,cr].some(data=>data.id != null && movieId(data.id)!==movieId(f.id))) {
@@ -159,15 +159,23 @@ async function tmdb(title, year, id, mode='film') {
   // Compare the usable height after a 9:16 crop. Keep resolution headroom
   // for zooming, with 4K preferred over HD within each orientation.
   const pixels=x=>Math.min(x.height||0,(x.width||0)*16/9);
-  const ranked=(images,limit)=>[...new Set(images.sort((a,b)=>pixels(b)-pixels(a))
-    .map(x=>url(x.file_path)))].slice(0,limit);
   const vertical=x=>x.width>0&&x.height>x.width;
-  const portraits=ranked([...stills.filter(vertical),...photos.filter(x=>
-    vertical(x)&&x.iso_639_1===null&&url(x.file_path)!==posters[0])],8);
-  const wide=ranked(stills.filter(x=>!vertical(x)&&!portraits.includes(url(x.file_path))),30);
-  if(profile)return {poster:posters[0]||'',still:wide[0]?.replace('/original/','/w1280/')||''};
-  return {status:'ok',director,year:(f.release_date||'').slice(0,4),poster:posters[0],
-    posters,portraits,backdrops:[...portraits,...wide]};
+  const wide=stills.filter(x=>!vertical(x)).sort((a,b)=>pixels(b)-pixels(a));
+  if(profile)return {poster:posters[0]||'',still:wide.length?B+'w1280'+wide[0].file_path:''};
+  // TMDB tags textless posters with an explicit null language. Missing
+  // metadata is not a tag. The primary poster may itself be textless.
+  const tall=[...stills.filter(vertical),...photos.filter(x=>vertical(x)&&x.iso_639_1===null)];
+  const unique=images=>[...new Map(images.map(x=>[x.file_path,x])).values()];
+  const portraitArt=unique(tall).sort((a,b)=>pixels(b)-pixels(a)).slice(0,24);
+  const portraits=portraitArt.map(x=>url(x.file_path));
+  // Prefer portraits that fill a Story. A small poster must never displace
+  // a 4K still. Below native resolution, maximize remaining crop pixels.
+  const tier=x=>pixels(x)>=1920 ? (vertical(x)?2:1) : 0;
+  const backdrops=unique([...unique(wide).slice(0,30),...portraitArt])
+    .sort((a,b)=>tier(b)-tier(a)||pixels(b)-pixels(a))
+    .map(x=>url(x.file_path));
+  return {status:'ok',id:movieId(f.id),director,year:(f.release_date||'').slice(0,4),poster:posters[0],
+    posters,portraits,backdrops};
 }
 
 const tag = (x, t) => { const m = x.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>', 'i')); return m ? m[1].trim() : ''; };
@@ -367,6 +375,14 @@ module.exports = async (req, res) => {
       out.year = out.year || t.year || '';
       out.poster = t.poster || (!conflict && out.feedImg) || meta(film, 'og:image') || meta(h, 'og:image');
       out.backdrops = t.backdrops || []; out.portraits = t.portraits || []; out.posters = t.posters || [];
+      if(t.id && out.backdrops.length<5){
+        const extra=curatedStills.get(t.id);
+        if(extra){
+          out.backdrops.push(...extra.map(x=>x.src));
+          out.suggestedCrops=Object.fromEntries(extra.map(x=>[x.src,x.crop]));
+        }
+        if(process.env.FANART_API_KEY)out.moreArtwork=t.id;
+      }
       out.tmdb = t.status; out.avatar = av; out.director = director || t.director || '';
     } else if (p.type === 'list') {
       out.title = ot.replace(/^\u200e/,'').replace(/,? a list of films by .+$/i,'').trim() || nice(p.slug);

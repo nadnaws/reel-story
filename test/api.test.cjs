@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { Writable } = require('node:stream');
 const story = require('../api/story');
 const image = require('../api/img');
+const backdrops = require('../api/backdrops');
 
 async function get(t, query, handler, replies, withArt=false) {
   const original = global.fetch, key = process.env.TMDB_KEY;
@@ -175,7 +176,7 @@ const forgeEntry='<item><link>'+forgeReview+'</link><letterboxd:filmTitle>Forge<
   '<letterboxd:filmYear>2025</letterboxd:filmYear><tmdb:movieId>1288229</tmdb:movieId></item>';
 const forgeArt=()=>[
   Response.json({id:1288229,poster_path:'/forge.jpg'}),
-  Response.json({posters:[{file_path:'/alt.jpg'}],backdrops:[{file_path:'/miami.jpg'}]}),
+  Response.json({posters:[{file_path:'/alt.jpg'}],backdrops:[{file_path:'/miami.jpg',width:3840,height:2160}]}),
   Response.json({crew:[{name:'Jing Ai Ng',job:'Director'}]})
 ];
 test('recent watches carry the verified movie ID alongside the diary entry',async t=>{
@@ -247,7 +248,8 @@ test('a complete Forge diary page uses the exact RSS movie ID for all artwork an
     ['/3/movie/1288229','/3/movie/1288229/images','/3/movie/1288229/credits']);
   assert.equal(r.body.poster,'https://image.tmdb.org/t/p/original/forge.jpg');
   assert.deepEqual(r.body.posters.map(x=>x.split('/').pop()),['forge.jpg','alt.jpg']);
-  assert.deepEqual(r.body.backdrops,['https://image.tmdb.org/t/p/original/miami.jpg']);
+  assert.deepEqual(r.body.backdrops,['https://image.tmdb.org/t/p/original/miami.jpg',
+    ...[2,3,4].map(n=>'https://miseenscenecompany.com/assets/images/forge/still-'+n+'.jpg')]);
 });
 test('older rewatch resolves the canonical film ID, ignoring unrelated poster IDs',async t=>{
   const page='<body data-tmdb-id="1288229" data-tmdb-type="movie"><div data-tmdb-id="99">';
@@ -298,8 +300,8 @@ test('portrait backdrops use the sharpest language-neutral art independently of 
   assert.equal(r.code,200);
   const base='https://image.tmdb.org/t/p/original/';
   assert.equal(r.body.poster,base+'main.jpg');
-  assert.deepEqual(r.body.portraits,[base+'clean.jpg',base+'small.jpg']);
-  assert.deepEqual(r.body.backdrops,[...r.body.portraits,base+'wide.jpg']);
+  assert.deepEqual(r.body.portraits,[base+'main.jpg',base+'clean.jpg',base+'small.jpg']);
+  assert.deepEqual(r.body.backdrops,[base+'main.jpg',base+'clean.jpg',base+'wide.jpg',base+'small.jpg']);
   assert(r.body.posters.includes(base+'titles.jpg'));
   assert.equal(r.calls.length,4);
 });
@@ -354,4 +356,68 @@ test('profile artwork pairs the feed poster with the best wide still by TMDB id'
   assert.equal(r.body.stills[0],'https://image.tmdb.org/t/p/w1280/b.jpg');
   assert.equal(r.body.posters4[0],'https://a.ltrbxd.com/film.jpg');
   assert.equal(r.body.avatar,photo);
+});
+
+function enableFanart(t){
+  const key=process.env.FANART_API_KEY;
+  process.env.FANART_API_KEY='test-key';
+  t.after(()=>{
+    if(key===undefined)delete process.env.FANART_API_KEY;
+    else process.env.FANART_API_KEY=key;
+  });
+}
+test('additional sources are requested only on sparse, matched film imports',async t=>{
+  enableFanart(t);
+  const backdrops=Array.from({length:5},(_,i)=>({file_path:'/'+i+'.jpg',width:3840,height:2160}));
+  const many=await movieArt(t,{backdrops});
+  assert.equal(many.body.moreArtwork,undefined);
+  const few=await movieArt(t,{backdrops:backdrops.slice(0,4)});
+  assert.equal(few.body.moreArtwork,'42');
+  assert.equal(few.calls.length,4);
+  const mismatch=await movieArt(t,{id:43,backdrops:[]});
+  assert.equal(mismatch.body.moreArtwork,undefined);
+  assert.deepEqual(mismatch.body.backdrops,[]);
+});
+test('a small textless portrait does not replace a native Story crop and missing languages are ignored',async t=>{
+  const more=Array.from({length:12},(_,i)=>({file_path:'/alt'+i+'.jpg',iso_639_1:null,width:900,height:1350}));
+  const r=await movieArt(t,{posters:[...more,{file_path:'/unknown.jpg',width:2000,height:3000}],
+    backdrops:[{file_path:'/4k.jpg',width:3840,height:2160}]});
+  assert.equal(r.body.portraits.length,12);
+  assert.match(r.body.backdrops[0],/original\/4k.jpg$/);
+  assert(!r.body.backdrops.some(x=>x.endsWith('/unknown.jpg')));
+  assert(!r.calls[2].includes('language='));
+});
+test('Fanart checks both film IDs, category, textless language, origin and duplicates',async t=>{
+  enableFanart(t);
+  const id='1288229',root='https://assets.fanart.tv/fanart/movies/'+id+'/';
+  const poster=root+'movieposter/background.jpg',wide=root+'moviebackground/still.jpg';
+  const data={tmdb_id:id,movieposter:[{url:poster,lang:'00'},{url:poster,lang:'00'},
+    {url:root+'movieposter/title.jpg',lang:'en'},{url:root+'movieposter/unknown.jpg'}],
+    moviebackground:[{url:wide.replace('https:','http:')},{url:wide.replace(id,'1')},{url:poster},
+      {url:wide.replace('assets.fanart.tv','other.example')},{url:wide+'?size=thumb'}]};
+  const r=await get(t,{id},backdrops,[Response.json(data)]);
+  assert.equal(r.code,200);assert.equal(r.body.id,id);
+  assert.deepEqual(r.body.images,[{src:poster,portrait:true},{src:wide,portrait:false}]);
+  assert.equal(new URL(r.calls[0]).pathname,'/v3/movies/'+id);
+  assert(!JSON.stringify(r.body).includes('test-key'));
+  const conflict=await get(t,{id},backdrops,[Response.json({...data,tmdb_id:1})]);
+  assert.deepEqual(conflict.body.images,[]);
+  const failed=await get(t,{id},backdrops,[new Response('',{status:503})]);
+  assert.equal(failed.code,502);assert.deepEqual(failed.body.images,[]);
+  const invalid=await get(t,{id:'../x'},backdrops,[]);
+  assert.equal(invalid.code,400);assert.equal(invalid.calls.length,0);
+});
+test('only listed stills and Fanart movie images can stream through the new proxy paths',async t=>{
+  const still='https://miseenscenecompany.com/assets/images/forge/still-2.jpg';
+  const asset='https://assets.fanart.tv/fanart/movies/1288229/moviebackground/still.jpg';
+  const bytes=Buffer.from('untouched original');
+  for(const u of [still,asset,asset.replace('/fanart/','/preview/')]){
+    const r=await get(t,{u},image,[new Response(bytes,{headers:{'Content-Type':'image/jpeg'}})]);
+    assert.equal(r.code,200);assert.deepEqual(Buffer.concat(r.chunks),bytes);
+  }
+  for(const u of [still.replace('2.jpg','1.jpg'),still+'?x=1',asset.replace('moviebackground','other'),asset.replace('https:','http:')]){
+    const r=await get(t,{u},image,[]);assert.equal(r.code,400);assert.equal(r.calls.length,0);
+  }
+  const redirected=await get(t,{u:still},image,[Response.redirect('https://other.example/still.jpg')]);
+  assert.equal(redirected.code,400);assert.deepEqual(redirected.calls,[still]);
 });

@@ -965,6 +965,42 @@ const run=source=>vm.runInContext(source,ctx);
     ctx.Image=SavedImage;run("selectPane('styles')");
     console.log('Immediate previews, simultaneous art changes, cancellation, proxy fallback and export guard passed');
   }
+  {
+    // A secondary provider returns late. Its previews are for comparison only.
+    const savedFetch=ctx.fetch;
+    const root='https://assets.fanart.tv/fanart/movies/1288229/';
+    const primary='https://image.tmdb.org/t/p/original/forge.jpg';
+    const tall=root+'movieposter/portrait.jpg',duplicate=root+'moviebackground/copy.jpg';
+    const still='https://miseenscenecompany.com/assets/images/forge/still-3.jpg';
+    Object.assign(ctx,{primary,tall,duplicate,still});
+    run(`state={...sample(),bg:primary,backs:[primary],crop:{x:0,y:1,zoom:2},suggestedCrops:{[still]:{x:0.32,y:0.5,zoom:1.13}}};
+      media={poster,bg};miniatures.clear();
+      miniatures.set(tmdbSize(primary,'w300'),Promise.resolve(bg));
+      miniatures.set(tmdbSize(duplicate,'w300'),Promise.resolve(bg));
+      miniatures.set(tmdbSize(tall,'w185'),Promise.resolve(poster));
+      cache.set(still,Promise.resolve(bg));cache.set(tall,Promise.resolve(poster))`);
+    let resolve;
+    ctx.fetch=()=>new Promise(done=>resolve=()=>done({ok:true,json:async()=>({
+      id:'1288229',images:[{src:tall,portrait:true},{src:duplicate,portrait:false}]
+    })}));
+    const extra=run("moreBackdrops('1288229')");
+    assert(!run('artBusy()'));
+    resolve();await extra;
+    assert.deepEqual(Array.from(run('state.backs')),[primary,tall]);
+    assert.deepEqual(Array.from(run('state.portraits')),[tall]);
+    assert(run('state.bg===primary&&state.crop.zoom===2&&media.bg===bg'));
+    assert.equal(run("tmdbSize(tall,'w185')"),tall.replace('/fanart/','/preview/'));
+    await run("chooseArt('bg',still)");
+    assert.equal(run('state.crop.zoom'),1.13);
+    await run("chooseArt('bg',tall)");
+    assert(run('state.crop===null&&state.bg===tall&&media.bg===poster'));
+    const stale=run("moreBackdrops('1288229')");
+    run("state=sample();media={poster,bg};miniatures.clear();recent.length=future.length=0");
+    resolve();await stale;
+    assert.deepEqual(Array.from(run('state.backs')),['assets/still.jpg']);
+    ctx.fetch=savedFetch;
+    console.log('Background provider merge, duplicate previews, original selection, framing and stale result rejection passed');
+  }
   // Exercise swipe direction, wrap, vertical scroll, cancellation and stale network completions.
   run("cache.set('a',Promise.resolve(bg));cache.set('b',Promise.resolve(poster));state={...sample(),style:'cardreview',bg:'a',backs:['a','b'],crop:{x:0,y:0,zoom:2}};media={poster,bg};loading=false;refresh();render()");
   const drag=async(dx,dy=0)=>{

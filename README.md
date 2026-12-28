@@ -45,7 +45,11 @@ Premiere matches the exact Letterboxd diary entry or film page to its TMDB movie
 
 ## Frame the backdrop
 
-Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. Tapping a poster or backdrop shows a small preview while the selected original loads. An amber preview dot indicates a pending selection. Share and Export wait for the final artwork and never use the strip thumbnail. The editor loads TMDB images directly with anonymous CORS, falling back to the image proxy and then a smaller source if needed. It warms only adjacent backdrop thumbnails on supported connections and skips this step when the browser signals data saver or 2G. Exports stay at 1080 × 1920.
+Premiere prioritizes portrait artwork that fills a 1080 × 1920 Story, including posters tagged as language-neutral. Tags can be inaccurate. Smaller portraits stay available without displacing a full-resolution landscape crop. The foreground poster is selected independently.
+
+When TMDB supplies fewer than five backdrops, Premiere adds any curated stills listed for that exact movie ID in `lib/backdrops.js`. These can include a starting crop that you can change with **Frame**. With `FANART_API_KEY` configured, Premiere also checks Fanart.tv in the background for movie stills and language-neutral portrait posters. It checks the movie ID in the response and image paths. The editor compares small previews to skip visually similar additions unless data saver or 2G is active. New results keep the current selection and crop.
+
+The amber dot means a selection is loading. Share and Export wait for the original backdrop and never use strip thumbnails. TMDB loads directly first, then through the same-origin image proxy. Supplemental images use the proxy. If a new backdrop fails to load, the previous selection stays in place. Poster loading can fall back to a smaller TMDB size. Exports stay at 1080 × 1920.
 
 Swipe left or right across a backdrop-based Story, including its enlarged preview, to cycle through stills. With the Story focused you can also use arrow keys. Switching styles crossfades the preview unless reduced motion is enabled.
 
@@ -59,7 +63,7 @@ List links open in Collection, which pairs up to four covers with a numbered sel
 
 ## Run the app
 
-Use Node 22 or later. The editor is static HTML, CSS and JavaScript. Two Vercel functions under `api/` handle public metadata and artwork. Set `TMDB_KEY` in Vercel or in a local, untracked `.env.local` file. Run `npx vercel dev` from the project root. Preview the deployment over HTTPS for native sharing. No front-end build is required.
+Use Node 22 or later. The editor is static HTML, CSS and JavaScript. The Vercel functions under `api/` handle public metadata and artwork. Set `TMDB_KEY` and optionally `FANART_API_KEY` (a [Fanart.tv project key](https://fanart.tv/get-an-api-key/)) in Vercel or in a local, untracked `.env.local` file. Keep both keys server-side. Run `npx vercel dev` from the project root. Preview the deployment over HTTPS for native sharing. No front-end build is required.
 
 For a static preview without the APIs, serve the project root with a static HTTP server. The initial example uses the same Past Lives still and poster that the project imports from TMDB. The standalone HTML preview accepts @cinephile for a four-watch sample diary and includes the Past Lives rating example and a four-poster Collection demo at `#list`. Live imports, remote image lookups and profile artwork require the server functions. Public Letterboxd data may be incomplete. The importer tries the public RSS feed for missing reviews.
 

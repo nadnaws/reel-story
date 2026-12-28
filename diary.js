@@ -282,13 +282,15 @@
       if(state!==draft||version!==generation||state.url!==url||film.type!=='review')return;
       // Keep the diary poster if a cached or incomplete lookup points elsewhere.
       if(tmdbId ? film.tmdbId!==tmdbId : year&&film.year&&film.year!==year)return;
-      if(!film.poster&&!film.backdrops?.length&&!film.avatar&&!film.director)return;
+      if(!film.poster&&!film.backdrops?.length&&!film.avatar&&!film.director&&!film.moreArtwork)return;
       state.posters=[...new Set([state.poster,film.poster,...(film.posters||[])].filter(Boolean))];
-      state.backs=film.backdrops||[];state.portraits=film.portraits||[];state.crop=null;
+      state.backs=film.backdrops||[];state.portraits=film.portraits||[];
       state.poster=film.poster||state.poster;state.bg=state.backs[0]||'';
+      state.suggestedCrops=film.suggestedCrops;state.crop=state.suggestedCrops?.[state.bg]||null;
       if(!state.avatarRemoved&&!state.avatar)state.avatar=film.avatar||'';
       if(!state.dr&&film.director)$('dr').value=state.dr=film.director;
       loadMedia();persist();
+      moreBackdrops(film.moreArtwork);
       if(pane==='artwork')artwork();
     }catch{/* The public feed already provided the diary entry. */}
   }

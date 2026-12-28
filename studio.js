@@ -123,7 +123,12 @@ function imageUrl(src){
 }
 // The strip uses thumbnails. Decode only the chosen originals at full size.
 function tmdbSize(src,size){
+  if(src.startsWith('https://assets.fanart.tv/fanart/'))return src.replace('/fanart/','/preview/');
   return src.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w780|w1280)\//,'$1'+size+'/');
+}
+function isOriginal(src){
+  return src.startsWith('https://image.tmdb.org/t/p/original/')||
+    src.startsWith('https://assets.fanart.tv/fanart/')||src.startsWith('https://miseenscenecompany.com/');
 }
 // TMDB serves canvas-safe images directly. Keep the same-origin route for
 // restricted networks, unsupported CDNs and Letterboxd artwork.
@@ -166,7 +171,7 @@ function load(src){
   const promise=requestImage(src,'high');
   cache.set(src,promise);
   // Keep only three decoded originals on phones. Thumbnails have a separate budget.
-  const originals=[...cache.keys()].filter(key=>key.startsWith('https://image.tmdb.org/t/p/original/'));
+  const originals=[...cache.keys()].filter(isOriginal);
   if(originals.length>3)cache.delete(originals[0]);
   if(cache.size>12)cache.delete(cache.keys().next().value);
   promise.then(img=>{if(!img&&cache.get(src)===promise)cache.delete(src)});
@@ -202,7 +207,7 @@ function cancelArt(key){
   pendingArt[key]=null;
   if(!task||task.src===pendingArt[key==='bg'?'poster':'bg']?.src)return;
   const original=cache.get(task.src);
-  if(original?.cancel&&task.src.startsWith('https://image.tmdb.org/t/p/original/')){
+  if(original?.cancel&&isOriginal(task.src)){
     cache.delete(task.src);original.cancel();
   }
 }
@@ -248,21 +253,21 @@ async function chooseArt(key,src,tile,initial=false,scroll=false){
   markArt(key,scroll);setActions();
   let image=await load(src);
   if(pendingArt[key]!==job)return;
-  if(!image&&src.startsWith('https://image.tmdb.org/t/p/original/')){
-    image=await load(tmdbSize(src,portrait?'w780':'w1280'));
+  if(!image&&key==='poster'&&src.startsWith('https://image.tmdb.org/t/p/original/')){
+    image=await load(tmdbSize(src,'w780'));
     if(pendingArt[key]!==job)return;
   }
   if(!image&&initial&&key==='bg'&&portrait){
     const wide=state.backs.find(s=>!state.portraits.includes(s)&&!s.startsWith('data:'));
     if(wide){
-      state.bg=wide;state.crop=null;persist();
+      state.bg=wide;state.crop=state.suggestedCrops?.[wide]||null;persist();
       return chooseArt(key,wide,null,true);
     }
   }
   pendingArt[key]=null;
   if(image){
     media[key]=image;
-    if(!initial&&state[key]!==src)change(key==='bg'?{bg:src,crop:null}:{poster:src});
+    if(!initial&&state[key]!==src)change(key==='bg'?{bg:src,crop:state.suggestedCrops?.[src]||null}:{poster:src});
   }else toast('This '+(key==='bg'?'backdrop':'poster')+' could not load. Try another.');
   markArt(key);setActions();schedule();
 }
@@ -1086,6 +1091,60 @@ function normalize(text){
   if(!/^((www\.)?letterboxd\.com|boxd\.it)$/i.test(u.hostname)||u.port||u.pathname==='/')return '';
   return 'https://'+u.hostname.replace(/^www\./,'')+u.pathname;
 }
+// Compare tiny colour samples across providers. Only the preview passes
+// through this canvas. The editor and exporter always load the original URL.
+async function artSample(src,portrait){
+  try{
+    const img=await (thumbnail(src,portrait,'low')||requestImage(src,'low'));
+    if(!img)return null;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=12;
+    const pen=canvas.getContext('2d');
+    pen.imageSmoothingQuality='high';
+    pen.drawImage(img,0,0,12,12);
+    return pen.getImageData(0,0,12,12).data;
+  }catch{return null}
+}
+function similarArt(a,b){
+  if(!a||!b)return false;
+  let error=0;
+  for(let i=0;i<a.length;i+=4){
+    for(let n=i;n<i+3;n++)error+=(a[n]-b[n])**2;
+  }
+  return error < a.length*0.75*7**2;
+}
+async function moreBackdrops(id){
+  if(!id||!isFilm())return;
+  const draft=state;
+  try{
+    const response=await fetch('/api/backdrops?id='+encodeURIComponent(id));
+    if(!response.ok||draft!==state)return;
+    const result=await response.json();
+    if(result.id!==id||!result.images?.length||draft!==state)return;
+    const items=state.backs.filter(isOriginal).map(src=>({src,portrait:state.portraits.includes(src)}));
+    const start=items.length;
+    items.push(...result.images);
+    const conserve=navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType);
+    const samples=conserve?[]:await Promise.all(items.map(x=>artSample(x.src,x.portrait)));
+    if(draft!==state)return;
+    const backs=new Set(state.backs),portraits=new Set(state.portraits);
+    for(let i=start;i<items.length;i++){
+      const {src,portrait}=items[i];
+      if(backs.has(src)||samples.slice(0,i).some(s=>similarArt(s,samples[i])))continue;
+      backs.add(src);
+      if(portrait)portraits.add(src);
+    }
+    if(backs.size===state.backs.length)return;
+    state.backs=[...backs];state.portraits=[...portraits];
+    // Never override an existing crop, upload, selection or in-flight swipe.
+    if(!state.bg&&!pendingArt.bg){
+      state.bg=state.backs[0];
+      chooseArt('bg',state.bg,null,true);
+    }
+    persist();schedule();
+    if(pane==='artwork')artwork();
+  }catch{/* Extra artwork is optional. Keep the original gallery usable. */}
+}
 function applyImport(j,url){
   const d={...blank(),url,ty:j.type,ti:j.title||'',us:j.user||(j.type==='film'?diaryUsername:''),yr:j.year||'',dr:j.director||'',dt:j.date||today(),
     liked:!!j.liked,rewatch:!!j.rewatch,logs:j.logs||[],month:j.month||'',rating:Math.min(5,Math.max(0,Number(j.rating)||0)),rv:j.review||'',it:(j.items||[]).join('\n'),
@@ -1095,8 +1154,10 @@ function applyImport(j,url){
   if(d.ty==='list')d.style='collection';
   if(d.ty==='review'&&d.rv&&!reviewStyles.includes(d.style))d.style=firstFilm;
   d.poster=j.poster||d.posters[0]||'';d.bg=d.backs[0]||'';
+  d.suggestedCrops=j.suggestedCrops;d.crop=d.suggestedCrops?.[d.bg]||null;
   if(d.poster&&!d.posters.includes(d.poster))d.posters=[d.poster,...d.posters];
   remember();state=d;ensureStyle();sync();selectPane('styles');persist();
+  moreBackdrops(j.moreArtwork);
 }
 async function importLink(){
   const url=normalize($('u').value.trim());
