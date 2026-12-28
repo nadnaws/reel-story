@@ -65,7 +65,9 @@ test('collection keeps order, selects four covers, and passes the year to artwor
   const html='<meta property="og:title" content="At night, a list of films by Person"><ol class="poster-list">'+
     names.map(n=>'<li><div data-item-name="Film" data-item-full-display-name="'+n+'" data-item-type="film"></div></li>').join('')+
     '</ol><img alt="Poster for Other">';
-  const artwork=['a','b',null,'d'].map(p=>Response.json({results:p?[{poster_path:'/'+p+'.jpg'}]:[]}));
+  const artwork=['a','b',null,'d'].map((p,i)=>Response.json({results:p?[{
+    id:i+1,title:'Name '+i,release_date:'2000-01-01',poster_path:'/'+p+'.jpg'
+  }]:[]}));
   const r=await get(t,{url:'https://letterboxd.com/person/list/at-night/'},story,[new Response(html),...artwork],true);
   assert.equal(r.body.title,'At night');assert.equal(r.body.hasMore,true);
   assert.deepEqual(r.body.items,names.slice(0,10));assert.equal(r.calls.length,5);
@@ -163,10 +165,124 @@ test('a broken stored avatar can recover through the diary channel',async t=>{
   assert.deepEqual(r.calls,[profile+'rss/']);assert.equal(r.body.avatar,photo);
 });
 
+const forgeReview='https://letterboxd.com/nadnaws/film/forge-2025/';
+const forgeFilm='https://letterboxd.com/film/forge-2025/';
+const forgePage='<meta property="og:title" content="A ★★ diary entry for Forge (2025)">'+
+  '<body class="view"><time datetime="2026-12-28"></time><span class="rated-4"></span>'+
+  '<script type="application/ld+json">/* <![CDATA[ */'+
+  JSON.stringify({'@type':'Review',itemReviewed:{name:'Forge',director:[{name:'Jing Ai Ng'}]}})+'/* ]]> */</script>';
+const forgeEntry='<item><link>'+forgeReview+'</link><letterboxd:filmTitle>Forge</letterboxd:filmTitle>'+
+  '<letterboxd:filmYear>2025</letterboxd:filmYear><tmdb:movieId>1288229</tmdb:movieId></item>';
+const forgeArt=()=>[
+  Response.json({id:1288229,poster_path:'/forge.jpg'}),
+  Response.json({posters:[{file_path:'/alt.jpg'}],backdrops:[{file_path:'/miami.jpg'}]}),
+  Response.json({crew:[{name:'Jing Ai Ng',job:'Director'}]})
+];
+test('recent watches carry the verified movie ID alongside the diary entry',async t=>{
+  const r=await get(t,{recent:'nadnaws'},story,[new Response('<rss>'+forgeEntry+'</rss>')]);
+  assert.equal(r.body.entries[0].tmdbId,'1288229');
+});
+test('list and favorite artwork reject popular near matches and use the release year',async t=>{
+  const results=[
+    {id:9,title:'The Forge',release_date:'2025-02-01',poster_path:'/other.jpg'},
+    {id:7,title:'Forge',release_date:'2014-01-01',poster_path:'/older.jpg'},
+    {id:1288229,title:'Forge',release_date:'2025-03-01',poster_path:'/forge.jpg'}
+  ];
+  const list='<script type="application/ld+json">'+JSON.stringify({itemListElement:[
+    {item:{name:'Forge',datePublished:'2025-03-01'}}]})+'</script>';
+  const l=await get(t,{url:profile+'list/test/'},story,[new Response(list),Response.json({results})],true);
+  assert.match(l.calls[1],/query=Forge&year=2025/);
+  assert.deepEqual(l.body.posters4,['https://image.tmdb.org/t/p/w500/forge.jpg']);
+  const html='<meta property="og:image" content="'+photo+'"><section id="favourite-films">'+
+    '<div data-item-full-display-name="Forge (2025)" data-item-type="film"></div></section>';
+  const p=await get(t,{url:profile},story,[new Response(html),Response.json({results}),
+    Response.json({id:1288229,backdrops:[{file_path:'/miami.jpg',width:1920,height:1080}]})],true);
+  assert.deepEqual(p.body.items,['Forge']);
+  assert.match(p.calls[1],/query=Forge&year=2025/);
+  assert.match(p.calls[2],/movie\/1288229\/images/);
+  assert.match(p.body.posters4[0],/forge\.jpg$/);assert.match(p.body.stills[0],/miami\.jpg$/);
+  for(const query of [{titles:'Forge'},{titles:'Forge',profile:'1'},{titles:'Forge (2020)',profile:'1'}]){
+    const r=await get(t,query,story,[Response.json({results})],true);
+    assert.deepEqual(r.body.posters,['']);assert.equal(r.calls.length,1);
+  }
+});
+test('a TV ID cannot be used as a movie ID, even if a related film is present',async t=>{
+  const html='<body data-tmdb-type="tv" data-tmdb-id="100"><div data-tmdb-type="movie" data-tmdb-id="42">';
+  const r=await get(t,{url:forgeFilm},story,[new Response(html)],true);
+  assert.equal(r.calls.length,1);assert.deepEqual(r.body.posters,[]);
+});
+test('artwork that identifies a different film is discarded',async t=>{
+  const r=await get(t,{url:forgeFilm},story,[
+    new Response('<body data-tmdb-type="movie" data-tmdb-id="1288229">'),
+    Response.json({id:1288229}),Response.json({id:99,posters:[{file_path:'/wrong.jpg'}]}),
+    Response.json({id:99,crew:[{name:'Other',job:'Director'}]})
+  ],true);
+  assert.equal(r.body.director,'');assert.deepEqual(r.body.posters,[]);assert.equal(r.calls.length,4);
+});
+test('a single title and year match with conflicting director credits is rejected',async t=>{
+  const r=await get(t,{url:forgeReview},story,[
+    new Response(forgePage),new Response(channel),new Response('',{status:403}),
+    Response.json({results:[{id:7,title:'Forge',release_date:'2025-01-01',poster_path:'/wrong.jpg'}]}),
+    Response.json({backdrops:[{file_path:'/wrong.jpg'}]}),
+    Response.json({crew:[{job:'Director',name:'Someone Else'}]})
+  ],true);
+  assert.equal(r.body.tmdb,'Director mismatch');assert.equal(r.body.director,'Jing Ai Ng');
+  assert.equal(r.body.poster,'');assert.deepEqual(r.body.backdrops,[]);
+});
+test('conflicting page and feed IDs do not trigger an artwork lookup',async t=>{
+  const r=await get(t,{url:forgeReview},story,[
+    new Response(forgePage.replace('<body','<body data-tmdb-id="99"')),
+    new Response('<rss><image><url>'+photo+'</url></image>'+forgeEntry+'</rss>')
+  ],true);
+  assert.equal(r.body.tmdb,'Conflicting movie IDs');assert.equal(r.calls.length,2);
+});
+test('a complete Forge diary page uses the exact RSS movie ID for all artwork and credits',async t=>{
+  const other=forgeEntry.replace('forge-2025/','forge-2025/2/').replace('1288229','99');
+  const xml='<rss><channel><image><url>'+photo+'</url></image>'+other+forgeEntry+'</channel></rss>';
+  const r=await get(t,{url:forgeReview},story,[new Response(forgePage),new Response(xml),...forgeArt()],true);
+  assert.equal(r.body.title,'Forge');assert.equal(r.body.year,'2025');
+  assert.equal(r.body.rating,2);assert.equal(r.body.date,'2026-12-28');
+  assert.equal(r.body.director,'Jing Ai Ng');assert.equal(r.body.tmdbId,'1288229');
+  assert.deepEqual(r.calls.slice(2).map(url=>new URL(url).pathname),
+    ['/3/movie/1288229','/3/movie/1288229/images','/3/movie/1288229/credits']);
+  assert.equal(r.body.poster,'https://image.tmdb.org/t/p/original/forge.jpg');
+  assert.deepEqual(r.body.posters.map(x=>x.split('/').pop()),['forge.jpg','alt.jpg']);
+  assert.deepEqual(r.body.backdrops,['https://image.tmdb.org/t/p/original/miami.jpg']);
+});
+test('older rewatch resolves the canonical film ID, ignoring unrelated poster IDs',async t=>{
+  const page='<body data-tmdb-id="1288229" data-tmdb-type="movie"><div data-tmdb-id="99">';
+  const r=await get(t,{url:forgeReview+'2/'},story,[new Response(forgePage),new Response(channel),
+    new Response(page),...forgeArt()],true);
+  assert.equal(r.calls[2],forgeFilm);assert.match(r.calls[3],/movie\/1288229\?/);
+  assert.equal(r.body.tmdbId,'1288229');assert.match(r.body.poster,/forge\.jpg$/);
+});
+test('film imports with a known ID keep Letterboxd metadata if TMDB fails',async t=>{
+  const page='<meta property="og:title" content="Forge (2025)"><meta property="og:image" content="forge.jpg">'+
+    '<meta name="twitter:label1" content="Directed by"><meta name="twitter:data1" content="Jing Ai Ng">'+
+    '<body data-tmdb-type="movie" data-tmdb-id="1288229">';
+  const r=await get(t,{url:forgeFilm},story,[new Response(page),Response.json({success:false})],true);
+  assert.equal(r.calls.length,2);assert.match(r.calls[1],/movie\/1288229\?/);
+  assert.equal(r.body.poster,'forge.jpg');assert.equal(r.body.director,'Jing Ai Ng');
+  assert.deepEqual(r.body.backdrops,[]);
+});
+test('search fallback requires a unique title and year match, even below the first result',async t=>{
+  const wrong={id:1,title:'The Forge',release_date:'2025-01-01'};
+  const same={id:2,title:'Forge',release_date:'2024-01-01'};
+  const right={id:3,title:'Forge',release_date:'2025-03-01',poster_path:'/forge.jpg'};
+  for(const results of [[wrong,same],[right,{...right,id:4}],[wrong,same,right]]){
+    const r=await get(t,{url:forgeFilm},story,[new Response('<meta property="og:title" content="Forge (2025)">'),
+      Response.json({results}),Response.json({}),Response.json({})],true);
+    if(results.length===3){
+      assert.match(r.calls[2],/movie\/3\/images/);assert.match(r.body.poster,/forge\.jpg$/);
+    }else{
+      assert.equal(r.calls.length,2);assert.equal(r.body.poster,'');assert.deepEqual(r.body.backdrops,[]);
+    }
+  }
+});
 function movieArt(t,images) {
   return get(t,{url:'https://letterboxd.com/film/past-lives/'},story,[
     new Response('<meta property="og:title" content="Past Lives (2023)">'),
-    Response.json({results:[{id:42,poster_path:'/main.jpg'}]}),
+    Response.json({results:[{id:42,title:'Past Lives',release_date:'2023-06-02',poster_path:'/main.jpg'}]}),
     Response.json(images),Response.json({crew:[]})
   ],true);
 }

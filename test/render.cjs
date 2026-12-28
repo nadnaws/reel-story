@@ -656,10 +656,13 @@ const run=source=>vm.runInContext(source,ctx);
   el.u.focus=()=>focus='url';el.handle.select=()=>{};
   const entries=Array.from({length:5},(_,i)=>({url:'https://letterboxd.com/ana/film/past-lives/'+(i+1)+'/',
     title:'Past Lives',rating:4.5,year:'2023',date:'2026-10-12',review:'Rewatch '+i,liked:true,poster:''}));
+  entries[2].tmdbId='42';
   let fail=false;
   ctx.fetch=async url=>{
     calls.push(url);
-    if(url.includes('?url='))return {ok:false};
+    if(url.includes('?url='))return {ok:true,json:async()=>({
+      type:'review',tmdbId:'99',year:'2023',poster:'wrong.jpg',director:'Wrong film',backdrops:['wrong-still.jpg']
+    })};
     return {ok:!fail,json:async()=>fail?{error:'Unknown user'}:{entries}};
   };
   const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -722,6 +725,7 @@ const run=source=>vm.runInContext(source,ctx);
   exit.onfinish();assert(!el.welcome.inert);assert.equal(el.watchList.children.length,0);
   assert.equal(run('state.us'),'ana');assert.equal(run('state.rv'),'Rewatch 2');
   assert.equal(run('state.rating'),4.5);assert.equal(run('state.dt'),'2026-10-12');
+  assert(run("!state.dr&&!state.poster&&!state.backs.length"),'stale artwork replaced the diary film');
   const relaunch=()=>{run("diaryUsername=''");run(diary)};
   // Migrate a pre-guide installation, then simulate a maintenance push and a feature push.
   saved.delete(featureKey);

@@ -39,22 +39,36 @@ function dateOf(h) {
   m = h.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})/);
   return m ? m[1] : '';
 }
-function reviewOf(h) {
-  for (const m of h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+function reviewData(h) {
+  for (const m of h.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const j = JSON.parse(m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim());
-      const b = j.reviewBody || (j.review && j.review.reviewBody);
-      if (b) return strip(b);
+      if (j.itemReviewed || j.reviewBody) return j;
+      if (j.review?.reviewBody) return j.review;
     } catch (e) {}
   }
+  return {};
+}
+function reviewOf(h, data) {
+  if (data.reviewBody) return strip(data.reviewBody);
   const m = h.match(/js-review-body[^>]*>([\s\S]*?)<\/div>/i);
   if (m && strip(m[1])) return strip(m[1]);
   return meta(h, 'og:description');
 }
-function names(h, n) {
-  const out = [], re = /data-film-name="([^"]+)"|alt="Poster for ([^"]+)"/g; let m;
-  while ((m = re.exec(h)) && out.length < n) { const v = dec(m[1] || m[2]); if (!out.includes(v)) out.push(v); }
-  return out;
+function favoriteFilms(html) {
+  const section = html.match(/<section\b[^>]*id="favou?rite-films"[^>]*>([\s\S]*?)<\/section>/i)?.[1] || html;
+  const picks = [];
+  for (const [tag] of section.matchAll(/<[^>]+(?:data-film-name=|data-item-full-display-name=|alt="Poster for )[^>]*>/gi)) {
+    if (/data-item-type="/i.test(tag) && !/data-item-type="film"/i.test(tag)) continue;
+    const name = tag.match(/data-item-full-display-name="([^"]+)"/i)?.[1] ||
+      tag.match(/(?:data-film-name="|alt="Poster for )([^"]+)"/i)?.[1];
+    if (!name) continue;
+    const {title,year} = titleAndYear(dec(name));
+    if (!title || picks.some(p=>p.title===title && (!year || p.year===year))) continue;
+    picks.push({title,year});
+    if (picks.length === 4) break;
+  }
+  return picks;
 }
 // Prefer the ordered list itself to avoid pulling films from the page sidebar.
 function listFilmTitles(html){
@@ -62,7 +76,11 @@ function listFilmTitles(html){
     try{
       const data=JSON.parse(m[1].replace(/\/\*[\s\S]*?\*\//g,''));
       const list=[data,...(data['@graph']||[])].find(x=>Array.isArray(x.itemListElement));
-      const titles=list?.itemListElement.map(x=>x.item?.name||x.name).filter(x=>typeof x==='string'&&x.trim());
+      const titles=list?.itemListElement.map(x=>{
+        const film=x.item||x, name=film.name||x.name;
+        const year=String(film.datePublished||'').match(/^(\d{4})\b/)?.[1];
+        return year&&typeof name==='string'&&!titleAndYear(name).year ? name+' ('+year+')' : name;
+      }).filter(x=>typeof x==='string'&&x.trim());
       if(titles?.length)return titles.slice(0,11).map(x=>dec(x.trim()));
     }catch{}
   }
@@ -84,26 +102,55 @@ function listFilmTitles(html){
   return titles;
 }
 const LANGS = 'en,null,hi,ta,te,ml,kn,bn,mr,pa,ur,ko,ja,zh,fr,es,de,it,pt,ru,tr,ar,th,id,pl,nl,sv,da,no,fi,el,he,fa,vi,cs,hu,ro,uk';
-async function tmdb(title, year, id, profile=false) {
+const movieId = value => /^[1-9]\d*$/.test(value) ? String(value) : '';
+function filmIdentity(html) {
+  // Sidebar recommendations also carry IDs. Only the page's own ID is valid.
+  const body = html.match(/<body\b[^>]*>/i)?.[0] || '';
+  const type = body.match(/\bdata-tmdb-type=["']([^"']+)["']/i)?.[1];
+  if (type && type !== 'movie') return {unsupported:true};
+  return {id:movieId(body.match(/\bdata-tmdb-id=["'](\d+)["']/i)?.[1])};
+}
+function titleAndYear(label) {
+  const suffix=label.match(/\s+\(((?:18|19|20)\d{2})\)\s*$/);
+  return {title:(suffix?label.slice(0,suffix.index):label).trim(),year:suffix?.[1]||''};
+}
+// Use the same conservative fallback for films, lists and favorites. Never
+// drop a known year or pick by popularity when several films match.
+const normalize = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
+async function searchMovie(j, title, year) {
+  const q = '/search/movie?query=' + encodeURIComponent(title);
+  const data = await j(q + (year ? '&year=' + encodeURIComponent(year) : ''));
+  if (data.total_pages > 1) return null;
+  const key = normalize(title);
+  const matches = (data.results || []).filter(f=>key && movieId(f.id) &&
+    (!year || f.release_date?.slice(0,4) === year) &&
+    [f.title,f.original_title].some(name=>normalize(name) === key));
+  return matches.length === 1 ? matches[0] : null;
+}
+async function tmdb(title, year, id, mode='film') {
   const k = process.env.TMDB_KEY;
   if (!k) return { status: 'TMDB_KEY is not set' };
   if (!title && !id) return { status: 'no title' };
   const j = async p => (await fetch('https://api.themoviedb.org/3' + p + (p.includes('?') ? '&' : '?') + 'api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(4000)})).json();
-  let f = null, s = {};
+  const profile = mode === 'profile';
+  let f;
   if (id && profile) f={id};
-  else if (id) { const d = await j('/movie/' + id); if (d && d.id) f = d; }
-  if (!f) {
-    const q = '/search/movie?query=' + encodeURIComponent(title);
-    s = await j(q + (year ? '&year=' + year : ''));
-    f = s.results && s.results[0];
-    if (!f && year) { s = await j(q); f = s.results && s.results[0]; }
+  else if (id) {
+    // A failed ID lookup must never turn into a different movie.
+    f = await j('/movie/' + id);
+    if (movieId(f?.id) !== id) return {status:'Artwork unavailable'};
   }
-  if (!f) return { status: s.status_message || 'no match for "' + title + '"' };
+  else f = await searchMovie(j,title,year);
+  if (!f) return {status:'No unique match'};
+  const B = 'https://image.tmdb.org/t/p/';
+  if (mode === 'list') return {poster:f.poster_path ? B+'w500'+f.poster_path : ''};
   const [im, cr] = await Promise.all([
     j('/movie/' + f.id + '/images?include_image_language=' + LANGS).catch(() => ({})),
     profile ? {} : j('/movie/' + f.id + '/credits').catch(() => ({}))
   ]);
-  const B = 'https://image.tmdb.org/t/p/';
+  if ([im,cr].some(data=>data.id != null && movieId(data.id)!==movieId(f.id))) {
+    return {status:'Artwork unavailable'};
+  }
   const director = (cr.crew || []).filter(x => x.job === 'Director').map(x => x.name).slice(0, 2).join(', ');
   const url=path=>B+'original'+path;
   const photos=(im.posters||[]).filter(x=>x.file_path);
@@ -164,7 +211,9 @@ async function recentWatches(user, res) {
     // Keep individual diary URLs so separate watches of the same film survive.
     if (link?.type !== 'review' || link.user.toLowerCase() !== user.toLowerCase() || seen.has(link.url)) continue;
     seen.add(link.url);
+    const tmdbId=movieId(item.tmdb);
     entries.push({
+      ...(tmdbId ? {tmdbId} : {}),
       url:link.url, title:item.title, year:item.year, date:item.date, review:item.review,
       rating:item.rating, liked:item.liked, ...(item.rewatch ? {rewatch:true} : {}), poster:item.img, ...(avatar ? {avatar} : {})
     });
@@ -195,20 +244,15 @@ async function expand(u) {
 async function profileArt(titles,entries=[]){
   return Promise.all(titles.map(async (title,i)=>{
     const entry=entries[i];
-    const id=/^\d+$/.test(entry?.tmdb)?entry.tmdb:'';
-    const year=entry?.year||title.match(/\((\d{4})\)$/)?.[1]||'';
-    try{return await tmdb(title.replace(/\s+\(\d{4}\)$/,''),year,id,true)}
+    const parsed=titleAndYear(title);
+    try{return await tmdb(parsed.title,entry?.year||parsed.year,movieId(entry?.tmdb),'profile')}
     catch{return {}}
   }));
 }
 async function posterFor(t) {
-  const k = process.env.TMDB_KEY; if (!k || !t) return '';
   try {
-    const year = t.match(/\s+\(((?:18|19|20)\d{2})\)\s*$/);
-    const query = encodeURIComponent(year ? t.slice(0,year.index) : t) + (year ? '&year=' + year[1] : '');
-    const r = await (await fetch('https://api.themoviedb.org/3/search/movie?query=' + query + '&api_key=' + encodeURIComponent(k), {signal: AbortSignal.timeout(5000)})).json();
-    const f = r.results && r.results[0];
-    return f && f.poster_path ? 'https://image.tmdb.org/t/p/w500' + f.poster_path : '';
+    const {title,year}=titleAndYear(t);
+    return (await tmdb(title,year,'','list')).poster || '';
   } catch (e) { return ''; }
 }
 function statsOf(h) {
@@ -268,9 +312,13 @@ module.exports = async (req, res) => {
     if (short) u = await expand(u);
     const p = parse(u);
     if (!p) return res.status(400).json({ error: short ? 'I couldn’t open that short link. Open it in your browser and paste the full letterboxd.com address instead' : 'That is not a Letterboxd link' });
-    let h = '', blocked = '';
-    try { h = await page(p.url); }
-    catch (e) { blocked = e.message; }
+    let blocked = '';
+    // Even a fully populated diary page can omit the movie ID. Its exact RSS
+    // entry supplies the ID without relying on TMDB's title search ranking.
+    const [h, reviewFeed] = await Promise.all([
+      page(p.url).catch(e=>{blocked=e.message;return ''}),
+      p.type === 'review' ? feed(p.user).catch(()=>null) : null
+    ]);
     const ot = meta(h, 'og:title');
     const out = { type: p.type, user: p.user || '', title: '', year: '', rating: 0, review: '', items: [], poster: '', backdrops: [] };
     if (p.type === 'film' || p.type === 'review') {
@@ -279,26 +327,47 @@ module.exports = async (req, res) => {
       if (!title || /[★½]/.test(title)) title = nice(p.slug.replace(/-\d{4}$/, ''));
       out.title = title;
       out.year = (ot.match(/\((\d{4})\)\s*$/) || [])[1] || (p.slug.match(/-(\d{4})$/) || [])[1] || '';
-      if (p.type === 'review') { out.rating = ratingOf(h, ot); out.review = reviewOf(h);
+      let film = h, director = '', identity = filmIdentity(h);
+      if (p.type === 'review') {
+        const data = reviewData(h);
+        const people = data.itemReviewed?.director;
+        director = [people].flat().map(person=>person?.name).filter(Boolean).slice(0,2).join(', ');
+        out.rating = ratingOf(h, ot); out.review = reviewOf(h, data);
         out.date = dateOf(h);
         out.rewatch = /<title\b[^>]*>[^<]*\brewatched by\b|<small class="context">\s*Rewatched by\b/i.test(h);
-        out.liked = /\bicon-liked\b/.test(h); }
-      if (p.type === 'review' && (blocked || !out.date || (!out.rating && !out.review))) {
-        try {
-          const diary = await feed(p.user);
-          out.avatar = diary.avatar;
-          const it = diary.items.find(e => parse(e.link)?.url === p.url);
-          if (it) {
-            out.title = it.title; out.year = it.year || out.year; out.rating = it.rating || out.rating; out.liked = it.liked || out.liked;
+        out.liked = /\bicon-liked\b/.test(h);
+        out.avatar = reviewFeed?.avatar;
+        const it = reviewFeed?.items.find(e => parse(e.link)?.url === p.url);
+        if (it) {
+          out.tmdbId = movieId(it.tmdb);
+          out.feedImg = it.img;
+          out.title = it.title; out.year = it.year || out.year;
+          if (blocked || !out.date || (!out.rating && !out.review)) {
+            out.rating = it.rating || out.rating; out.liked = it.liked || out.liked;
             out.rewatch = it.rewatch || out.rewatch;
-            out.review = it.review || out.review; out.date = it.date || out.date; out.tmdbId = it.tmdb; out.feedImg = it.img; out.source = 'feed';
+            out.review = it.review || out.review; out.date = it.date || out.date; out.source = 'feed';
           }
-        } catch (e) {}
+        }
+        // Older watches fall out of the feed. Look up the canonical film,
+        // omitting the user and any rewatch number.
+        if (!out.tmdbId && !identity.id && !identity.unsupported) {
+          film = await page('https://letterboxd.com/film/' + p.slug + '/').catch(()=>'');
+          identity = filmIdentity(film);
+        }
       }
-      const [t, av] = await Promise.all([tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'})), p.user ? (out.avatar || avatarFrom(h) || avatarOf(p.user)) : '']);
+      const conflict = identity.id && out.tmdbId && identity.id !== out.tmdbId;
+      if (identity.id) out.tmdbId = identity.id;
+      const art = conflict ? {status:'Conflicting movie IDs'} : identity.unsupported ? {status:'Unsupported media type'} :
+        tmdb(out.title, out.year, out.tmdbId).catch(() => ({status:'Artwork unavailable'}));
+      const [match, av] = await Promise.all([art, p.user ? (out.avatar || avatarFrom(h) || avatarOf(p.user)) : '']);
+      director ||= /direct/i.test(meta(film, 'twitter:label1')) ? meta(film, 'twitter:data1') : '';
+      // A unique search result can still be a namesake with a different director.
+      const mismatch = !out.tmdbId && director && match.director && normalize(director)!==normalize(match.director);
+      const t = mismatch ? {status:'Director mismatch'} : match;
       out.year = out.year || t.year || '';
-      out.poster = t.poster || out.feedImg || meta(h, 'og:image'); out.backdrops = t.backdrops || []; out.portraits = t.portraits || []; out.posters = t.posters || []; out.tmdb = t.status; out.avatar = av;
-      out.director = t.director || (/direct/i.test(meta(h, 'twitter:label1')) ? meta(h, 'twitter:data1') : '');
+      out.poster = t.poster || (!conflict && out.feedImg) || meta(film, 'og:image') || meta(h, 'og:image');
+      out.backdrops = t.backdrops || []; out.portraits = t.portraits || []; out.posters = t.posters || [];
+      out.tmdb = t.status; out.avatar = av; out.director = director || t.director || '';
     } else if (p.type === 'list') {
       out.title = ot.replace(/^\u200e/,'').replace(/,? a list of films by .+$/i,'').trim() || nice(p.slug);
       const titles = listFilmTitles(h);
@@ -307,15 +376,19 @@ module.exports = async (req, res) => {
       out.posters4 = await Promise.all(out.items.slice(0,4).map(posterFor));
     } else {
       const nm = (ot.match(/^(.*?)[’']s\s+profile/i) || [])[1];
-      out.title = nm || '@' + p.user; out.items = names(h, 4);
+      let picks=favoriteFilms(h);
+      out.title = nm || '@' + p.user; out.items = picks.map(e=>e.title);
       out.avatar = profileAvatar(h);
       out.stats = statsOf(h);
       const diary=!out.avatar||!out.items.length?await feed(p.user).catch(()=>null):null;
-      let picks=[];
       if (!out.avatar && diary) out.avatar = diary.avatar;
       if (!out.items.length && diary) {
         const seen = new Set(), pick = [];
-        for (const e of diary.items) if (!seen.has(e.title) && pick.length < 4) { seen.add(e.title); pick.push(e); }
+        for (const e of diary.items) {
+          const key=movieId(e.tmdb)||e.title+'|'+e.year;
+          if (!seen.has(key)) { seen.add(key); pick.push(e); }
+          if (pick.length === 4) break;
+        }
         if (pick.length) { out.items = pick.map(e => e.title); picks=pick; out.label = 'Recently watched'; out.source = 'feed'; }
       }
       const art=await profileArt(out.items,picks);

@@ -41,6 +41,8 @@ Drag the poster directly on the live preview in Spotlight, Diary, Spine, Score o
 
 Each gesture is one undo step. Each style remembers its own placement. **Artwork → Adjust** still has the size slider, keyboard controls and reset.
 
+Premiere matches the exact Letterboxd diary entry or film page to its TMDB movie ID. If the ID is missing, Premiere checks the title and available release year. It keeps the Letterboxd poster or leaves artwork blank when it cannot distinguish between matches. For manually entered favorites or lists, add a year in parentheses to distinguish remakes.
+
 ## Frame the backdrop
 
 Film and review imports put portrait artwork first, including language-neutral TMDB posters when available. A language tag cannot guarantee an image has no lettering. Within each orientation, Premiere ranks images by how many pixels remain after a 9:16 crop, so larger originals leave more room to zoom. Landscape stills remain available, and the foreground poster is selected separately. Tapping a poster or backdrop shows a small preview while the selected original loads. An amber preview dot indicates a pending selection. Share and Export wait for the final artwork and never use the strip thumbnail. The editor loads TMDB images directly with anonymous CORS, falling back to the image proxy and then a smaller source if needed. It warms only adjacent backdrop thumbnails on supported connections and skips this step when the browser signals data saver or 2G. Exports stay at 1080 × 1920.

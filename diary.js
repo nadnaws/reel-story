@@ -267,19 +267,21 @@
       cancelImport();
       applyImport({...entry,type:'review',user:diaryUsername},entry.url);
       enterEditor();
-      if(!demo)enrichWatch(entry.url);
+      if(!demo)enrichWatch(entry);
     };
     return button;
   }
   // Open the exact diary entry immediately. Fill in additional artwork later,
   // without overriding edits, an upload or another film chosen in the meantime.
-  async function enrichWatch(url){
+  async function enrichWatch({url,tmdbId,year}){
     const draft=state,version=generation;
     try{
       const response=await fetch('/api/story?url='+encodeURIComponent(url),{signal:AbortSignal.timeout(24000)});
       if(!response.ok)return;
       const film=await response.json();
       if(state!==draft||version!==generation||state.url!==url||film.type!=='review')return;
+      // Keep the diary poster if a cached or incomplete lookup points elsewhere.
+      if(tmdbId ? film.tmdbId!==tmdbId : year&&film.year&&film.year!==year)return;
       if(!film.poster&&!film.backdrops?.length&&!film.avatar&&!film.director)return;
       state.posters=[...new Set([state.poster,film.poster,...(film.posters||[])].filter(Boolean))];
       state.backs=film.backdrops||[];state.portraits=film.portraits||[];state.crop=null;
