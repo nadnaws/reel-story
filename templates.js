@@ -413,7 +413,7 @@ X.diary=function(c,D){
   c.restore();
 };
 
-function verticalTitle(c,title,x,y,length){
+function verticalTitle(c,title,x,y,length,thickness=130){
   c.save();c.translate(x,y+length);c.rotate(-Math.PI/2);
   c.textAlign='left';c.font='700 188px "DIN Condensed","Arial Narrow",'+IN;
   const text=title.toUpperCase().trim().replace(/\s+/g,' ');
@@ -434,17 +434,14 @@ function verticalTitle(c,title,x,y,length){
   const ascent=Math.max(...metrics.map(m=>m.actualBoundingBoxAscent));
   const descent=Math.max(...metrics.map(m=>m.actualBoundingBoxDescent));
   const widths=metrics.map(m=>m.actualBoundingBoxLeft+m.actualBoundingBoxRight);
-  const gap=rows.length>2?6:10,ink=ascent+descent;
+  const gap=thickness*(rows.length>2 ? .045 : .08),ink=ascent+descent;
   const longest=Math.max(...widths);
-  const scale=Math.min((130-gap*(rows.length-1))/(rows.length*ink),length/longest);
+  const scale=Math.min((thickness-gap*(rows.length-1))/(rows.length*ink),length/longest);
   if(Number.isFinite(scale)&&scale>0){
-    // Preserve the broad single-line treatment on short, condensed titles.
-    // Longer rows can expand slightly to meet the poster edges, never squeeze.
-    const scaleX=Math.min(scale*(rows.length===1?1.75:1.28),length/longest);
-    const step=ink*scale+gap,top=(130-rows.length*step+gap)/2;
+    const step=ink*scale+gap,top=(thickness-rows.length*step+gap)/2;
     rows.forEach((row,i)=>{
-      const width=widths[i]*scaleX;
-      c.save();c.translate((length-width)/2,top+i*step);c.scale(scaleX,scale);
+      const width=widths[i]*scale;
+      c.save();c.translate((length-width)/2,top+i*step);c.scale(scale,scale);
       c.fillText(row,metrics[i].actualBoundingBoxLeft,ascent);
       c.restore();
     });
@@ -472,36 +469,83 @@ function spineQuote(c,x,baseline,size,color){
   }
   c.restore();
 }
+// A folded sleeve with a curved binding. Keep the whole case in one editable
+// layer so its highlights, shadow and lettering travel with the artwork.
+function spineCase(c,D){
+  const w=762,h=966,fold=118;
+  const unit=c.canvas.width/W*(D.placement?.zoom||1);
+  function wash(x,y,width,height,stops,dx=width,dy=0){
+    const gradient=c.createLinearGradient(x,y,x+dx,y+dy);
+    for(const [at,color] of stops)gradient.addColorStop(at,color);
+    c.fillStyle=gradient;c.fillRect(x,y,width,height);
+  }
+  c.save();c.translate(-w/2,-h/2);
+  c.save();
+  for(const [blur,offset,color] of [[62,42,'#100c0b50'],[18,14,'#0906034d'],[4,3,'#120b0866']]){
+    c.shadowColor=color;c.shadowBlur=blur*unit;
+    c.shadowOffsetY=offset*unit;c.shadowOffsetX=offset*.5*unit;
+    c.fillStyle='#151516';rr(c,1,1,w-2,h-2,14);c.fill();
+  }
+  c.restore();
+  rr(c,0,0,w,h,13);c.clip();
+  c.fillStyle='#1c1c1e';c.fillRect(0,0,w,h);
+  posterBox(c,D,fold,0,w-fold,h,0,0);
+  // Echo the artwork in the cloth beneath the spine lettering.
+  if(D.poster){
+    c.save();c.globalAlpha=.17;cover(c,D.poster,0,0,fold,h);c.restore();
+  }
+  printDots(c,24,65,15.5);
+  c.fillStyle='#fffaf1';
+  verticalTitle(c,D.title,D.dir?14:23,140,h-280,D.dir?56:72);
+  if(D.dir){
+    c.save();c.translate(102,h/2);c.rotate(-Math.PI/2);
+    c.font='italic 28px '+NS;c.textAlign='center';
+    c.fillText(oneLine(c,D.dir,h-280),0,0);c.restore();
+  }
+  if(D.year){
+    c.fillStyle='#fffcf5';c.font='600 28px '+MO;c.textAlign='center';
+    c.fillText(D.year,fold/2,h-50);
+  }
+  wash(0,0,fold,h,[[0,'#000b'],[.035,'#ffffff25'],[.11,'#ffffff3d'],[.22,'#ffffff0c'],[.45,'#fff0'],[.85,'#0002'],[.97,'#0009'],[1,'#0005']]);
+  wash(fold,0,28,h,[[0,'#0008'],[.07,'#ffffff42'],[.2,'#0002'],[.52,'#ffffff26'],[1,'#fff0']]);
+  wash(0,0,w,h,[[0,'#ffffff22'],[.26,'#ffffff04'],[.48,'#fff0'],[.86,'#00000008'],[1,'#0000001f']],w,h*.42);
+  wash(w-10,0,10,h,[[0,'#0000'],[.63,'#ffffff26'],[.95,'#0009']]);
+  wash(0,0,w,8,[[0,'#0006'],[.22,'#ffffff66'],[1,'#fff0']],0,8);
+  wash(0,h-9,w,9,[[0,'#0000'],[1,'#0009']],0,9);
+  c.restore();
+}
 X.vertical=function(c,D){
-  const ink=D.spineDark?'#f6f3ec':'#1a1c19',left=120,right=960,x=280,w=right-x,h=w*1.5;
-  const y=D.review?335:430;
-  c.save();c.fillStyle=D.spineDark?'#131315':'#f6f3ec';c.fillRect(0,0,W,H);
-  printDots(c,left+2,y-55,18.5);
-  c.fillStyle=ink;
-  verticalTitle(c,D.title,left,y,h);
-  posterLayer(c,D,x,y,w,h,()=>posterBox(c,D,x,y,w,h,0,0));
-  c.font='500 41px '+IN;c.textAlign='right';
-  const year=oneLine(c,String(D.year||''),134);
-  c.fillText(year,right,y-40);
-  const creditWidth=w-(year?c.measureText(year).width+26:0);
-  c.textAlign='left';c.fillText(oneLine(c,D.dir||'',creditWidth),x,y-40);
-  const ratingY=y+h+66,icons=ratingWidth(D,19);
-  starRow(c,D,x,ratingY,19,'left');
-  c.fillStyle=ink;c.textAlign='right';c.font='500 35px '+IN;
-  const radius=26,gap=12;
-  const handle=oneLine(c,'@'+D.user,w-icons-24-(D.avatar?radius*2+gap:0));
-  if(D.avatar)circ(c,D.avatar,right-c.measureText(handle).width-gap-radius,ratingY,radius);
-  c.fillText(handle,right,ratingY+12);
+  const dark=D.spineDark,ink=dark?'#faf8f3':'#19191a';
+  const left=155,right=W-left,width=right-left;
+  const cy=D.review?810:855;
+  c.save();
+  const light=c.createLinearGradient(0,0,W,H*.72);
+  light.addColorStop(0,dark?'#474649':'#fffefa');
+  light.addColorStop(.48,dark?'#27272a':'#edece7');
+  light.addColorStop(1,dark?'#151517':'#d9d8d4');
+  c.fillStyle=light;c.fillRect(0,0,W,H);
+  // Use the rotated case's bounds for the handle, snap guides and pinch limits.
+  const angle=-.098,cs=Math.cos(angle),sn=Math.abs(Math.sin(angle));
+  const w=762*cs+966*sn,h=966*cs+762*sn;
+  posterLayer(c,D,(W-w)/2,cy-h/2,w,h,()=>{
+    c.save();c.translate(W/2,cy);c.rotate(angle);spineCase(c,D);c.restore();
+  });
+  const y=cy+634;
+  c.fillStyle=ink;c.textAlign='left';
+  const icons=ratingWidth(D,21),offset=D.avatar?82:0;
+  if(D.avatar)circ(c,D.avatar,left+32,y,32);
+  c.font='700 35px '+IN;
+  c.fillText(oneLine(c,'@'+D.user,width-offset-icons-22),left+offset,y+12);
+  starRow(c,D,right-icons,y,21,'left');
   if(D.review){
-    c.fillRect(x,ratingY+50,w,2);
-    const start=ratingY+105;
+    const x=left+35,start=y+93,space=right-x;
     const sizes=RV.sz([29,27,25,23]).map(s=>Math.max(21,s));
-    const f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),sizes,w,start,1720,1.42);
-    c.font=RV.st('italic 400')+' '+f.s+'px '+RV.fam;c.textAlign='left';
-    const pair=f.rows.length===2&&!D.review.includes('\n')&&balancedPair(c,D.review.split(/\s+/),w,true);
+    const f=fitBox(c,D.review,RV.fam,RV.st('italic 400'),sizes,space,start,1720,1.42);
+    c.font=RV.st('italic 400')+' '+f.s+'px '+RV.fam;c.fillStyle=ink;
+    const pair=f.rows.length===2&&!D.review.includes('\n')&&balancedPair(c,D.review.split(/\s+/),space,true);
     if(pair)pair.forEach((line,i)=>c.fillText(line,x,start+i*f.lh));
-    else para(c,D.review,x,start,w,f.lh,f.n);
-    if(!/^["“«「]/.test(D.review))spineQuote(c,x,start,f.s,D.spineDark?'#ff8457':'#e45732');
+    else para(c,D.review,x,start,space,f.lh,f.n);
+    if(!/^["“«「]/.test(D.review))spineQuote(c,x,start,f.s,dark?'#ff8457':'#d84b24');
   }
   c.restore();
 };
