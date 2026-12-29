@@ -908,10 +908,18 @@ function movePrint(box,pose,zoom,a,b){
 function snapRadius(view){
   return Math.min(20,4*W/view.getBoundingClientRect().width);
 }
-function alignPoster(stage,box,pose,radius){
+let lastSnapPulse=-Infinity;
+function snapPulse(){
+  // Coalesce near-simultaneous axes and jitter at the edge of a guide.
+  const now=Date.now();
+  if(now-lastSnapPulse<90)return;
+  lastSnapPulse=now;
+  try{navigator.vibrate?.(10)}catch{/* Visual guides work without vibration. */}
+}
+function alignPoster(stage,box,pose,radius,previous){
   const snapped={...pose};
   const size=box?null:coverSize(media.poster,W,H,pose.zoom);
-  let axes='';
+  let axes='',entered=false;
   for(const axis of ['x','y']){
     const extent=axis==='x'?W:H;
     // Cutouts use offsets from the template. Cover uses fractions of overflow.
@@ -920,11 +928,14 @@ function alignPoster(stage,box,pose,radius){
     const center=box?extent/2-box[axis]:.5;
     const tolerance=box?radius:Math.min(radius/span,.1);
     if(Math.abs(pose[axis]-center)<=tolerance){
+      // Compare with the last visible pose, including on the first move.
+      if(previous&&Math.abs(previous[axis]-center)>tolerance)entered=true;
       snapped[axis]=center;
       axes+=axis;
     }
   }
   stage.dataset.center=axes||'-';
+  if(entered)snapPulse();
   return snapped;
 }
 function savePlacement(pose){
@@ -1006,7 +1017,9 @@ function savePlacement(pose){
   $('cropCancel').onclick=()=>dialog.close();
   $('cropReset').onclick=()=>{hideGuides();preview(initial())};
   $('cropCenter').onclick=()=>{
-    preview({x:W/2-box.x,y:H/2-box.y,zoom:crop.zoom});
+    const x=W/2-box.x,y=H/2-box.y;
+    if(crop.x!==x||crop.y!==y)snapPulse();
+    preview({x,y,zoom:crop.zoom});
     clearTimeout(guideTimer);
     stage.dataset.center='xy';
     guideTimer=setTimeout(hideGuides,300);
@@ -1028,7 +1041,7 @@ function savePlacement(pose){
       reposition(activeImage(),height,from,zoom,a,b);
     if(guide&&poster){
       if(pointers.size)raw=next;
-      preview(alignPoster(stage,moving?box:null,next,radius));
+      preview(alignPoster(stage,moving?box:null,next,radius,pointers.size?crop:null));
     }else preview(next);
   }
   range.oninput=()=>{
@@ -1330,7 +1343,7 @@ function movePosterDrag(frame,e){
   }else if(a.distance)zoom*=b.distance/a.distance;
   zoom=Math.min(box?posterLimits(box):3,Math.max(box?0.25:1,zoom));
   drag.raw=box?fitPlacement(box,movePrint(box,pose,zoom,a,b)):reposition(media.poster,H,pose,zoom,a,b);
-  drag.pose=alignPoster(frame,box,drag.raw,grip?0:drag.radius);
+  drag.pose=alignPoster(frame,box,drag.raw,grip?0:drag.radius,grip?null:drag.pose);
   cancelAnimationFrame(posterTick);
   posterTick=requestAnimationFrame(()=>{
     if(posterDrag!==drag)return;

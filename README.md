@@ -39,7 +39,7 @@ Tap a section or slide across the floating bar and release to switch sections. W
 
 Drag the poster directly on the live preview in Spotlight, Diary, Spine, Score or Inset. Pinch to resize it, or hover and drag its bottom-right handle with a mouse. In Cover, drag and pinch to frame the full-screen artwork. Swipe beside a poster to change backdrops. Tap to enlarge the Story.
 
-As you drag, a thin orange line lights up and the poster snaps to the center of each axis. Both lines appear when the poster is centered in the Story. Drag past the line to keep moving. The guides fade on release and stay out of exports.
+As you drag, a thin orange line lights up and the poster snaps to the center of each axis. On phones that support browser vibration, you’ll also feel a short tap as the poster snaps into place. Both lines appear when the poster is centered in the Story. Drag past the line to keep moving. The guides fade on release and stay out of exports.
 
 Each gesture is one undo step. Each style remembers its own placement. **Artwork → Adjust** still has the size slider, keyboard controls and reset.
 
