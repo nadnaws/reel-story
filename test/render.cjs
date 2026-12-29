@@ -368,6 +368,26 @@ const run=source=>vm.runInContext(source,ctx);
     const file=await run('currentFile().arrayBuffer()');
     assert.deepEqual(Buffer.from(file),out.toBuffer('image/png'));
     assert(!initial.equals(Buffer.from(file)));
+    // One preview pixel represents six Story pixels here. Approach both
+    // axes from off-center, then cross the snap zone in one-pixel steps.
+    const centerY=run('110+(H/2-livePoster.box.y)/6');
+    frame.onpointerdown(pt(126,120));
+    frame.onpointermove(pt(92,120));
+    assert.equal(frame.dataset.center,'x');
+    assert.equal(run('posterDrag.pose.x'),0);
+    frame.onpointermove(pt(112,centerY-2));
+    assert.equal(frame.dataset.center,'y');
+    frame.onpointermove(pt(88,centerY+1));
+    assert.equal(frame.dataset.center,'xy');
+    assert(run('posterDrag.pose.y+posterDrag.box.y===H/2&&posterDrag.pose.x+posterDrag.box.x===W/2'));
+    assert.deepEqual(out.toBuffer('image/png'),Buffer.from(file),'guides cannot enter the export');
+    for(let x=89;x<=96;x++)frame.onpointermove(pt(x,centerY));
+    assert.equal(frame.dataset.center,'y');
+    assert.equal(run('posterDrag.pose.x'),36);
+    frame.onpointercancel(pt(96,centerY));
+    assert(!frame.dataset.center.includes('y'));
+    assert.equal(run('state.placements.cardreview.x'),216);
+    assert.equal(run('recent.length'),1);
     // Start outside a small print. A second finger takes over the swipe,
     // then the remaining finger continues to drag without jumping.
     frame.onpointerdown(pt(76,120,1,out));frame.onpointerdown(pt(176,120,2,out));
@@ -382,6 +402,31 @@ const run=source=>vm.runInContext(source,ctx);
     frame.onpointerup(pt(136,174,1,grip));
     assert(run('state.placements.cardreview.zoom')>.5);
     assert.equal(run('recent.length'),3);
+    // Spine's default anchor is off-center. Check that both editors
+    // agree on the physical center after a resize, including on release.
+    run("media.avatar=poster;change({style:'vertical',placements:{...state.placements,vertical:{x:0,y:0,zoom:.7}}});render()");
+    const x0=run('livePoster.box.x/6'),y0=run('livePoster.box.y/6');
+    frame.onpointerdown(pt(x0,y0));
+    frame.onpointermove(pt(91,159));
+    assert.equal(frame.dataset.center,'xy');
+    frame.onpointerup(pt(91,159));
+    assert.equal(frame.dataset.center,'');
+    assert(run('livePoster.box.x+state.placements.vertical.x===W/2&&livePoster.box.y+state.placements.vertical.y===H/2'));
+    assert.equal(run('state.placements.vertical.zoom'),.7);
+    const stage=elements.cropStage,view=elements.cropView;
+    elements.movePoster.click();
+    view.onpointerdown(pt(110,190));
+    view.onpointermove(pt(120,200));
+    view.onpointermove(pt(111,192));
+    assert.equal(stage.dataset.center,'xy');
+    view.onpointerup(pt(111,192));
+    assert.equal(stage.dataset.center,'');
+    elements.cropCenter.click();assert.equal(stage.dataset.center,'xy');
+    elements.cropReset.click();assert.equal(stage.dataset.center,'');
+    elements.cropCancel.click();
+    assert.equal(run("alignPoster($('frame'),null,{zoom:1.5,x:.501,y:.82},20).x"),.5);
+    assert.equal(frame.dataset.center,'x');
+    console.log('Center guides, soft snap, slow escape, scaled placement and export isolation passed');
     run("change({style:'poster'})");
     frame.onpointerdown(pt(60,120));frame.onpointerdown(pt(120,120,2));
     frame.onpointermove(pt(150,120,2));frame.onpointerup(pt(150,120,2));frame.onpointerup(pt(60,120));

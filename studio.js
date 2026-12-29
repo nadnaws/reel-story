@@ -903,6 +903,30 @@ function movePrint(box,pose,zoom,a,b){
   return {zoom,x:b.x+(box.x+pose.x-a.x)*ratio-box.x,
     y:b.y+(box.y+pose.y-a.y)*ratio-box.y};
 }
+// Keep the unsnapped gesture separate from the visible position. Small
+// consecutive movements can then cross the center without getting stuck.
+function snapRadius(view){
+  return Math.min(20,4*W/view.getBoundingClientRect().width);
+}
+function alignPoster(stage,box,pose,radius){
+  const snapped={...pose};
+  const size=box?null:coverSize(media.poster,W,H,pose.zoom);
+  let axes='';
+  for(const axis of ['x','y']){
+    const extent=axis==='x'?W:H;
+    // Cutouts use offsets from the template. Cover uses fractions of overflow.
+    const span=box?1:(axis==='x'?size.dw:size.dh)-extent;
+    if(span<.001)continue;
+    const center=box?extent/2-box[axis]:.5;
+    const tolerance=box?radius:Math.min(radius/span,.1);
+    if(Math.abs(pose[axis]-center)<=tolerance){
+      snapped[axis]=center;
+      axes+=axis;
+    }
+  }
+  stage.dataset.center=axes||'-';
+  return snapped;
+}
 function savePlacement(pose){
   const initial=state.style==='poster'?centeredCrop:defaultPlacement;
   const old=state.placements?.[state.style]||initial;
@@ -915,7 +939,12 @@ function savePlacement(pose){
 (()=>{
   const dialog=$('cropDialog'),view=$('cropView'),range=$('cropZoom');
   const pointers=new Map();
-  let crop,height,overlay,raf,poster,moving,box;
+  const stage=$('cropStage');
+  let crop,height,overlay,raf,poster,moving,box,raw,radius,guideTimer;
+  function hideGuides(){
+    clearTimeout(guideTimer);
+    stage.dataset.center='';
+  }
   function activeImage(){return poster?media.poster:media.bg}
   function initial(){return moving?defaultPlacement:centeredCrop}
   function current(){return (poster?state.placements?.[state.style]:state.crop)||initial()}
@@ -975,8 +1004,13 @@ function savePlacement(pose){
   $('reframe').onclick=()=>openEditor(false);
   $('movePoster').onclick=()=>openEditor(true);
   $('cropCancel').onclick=()=>dialog.close();
-  $('cropReset').onclick=()=>preview(initial());
-  $('cropCenter').onclick=()=>preview({x:W/2-box.x,y:H/2-box.y,zoom:crop.zoom});
+  $('cropReset').onclick=()=>{hideGuides();preview(initial())};
+  $('cropCenter').onclick=()=>{
+    preview({x:W/2-box.x,y:H/2-box.y,zoom:crop.zoom});
+    clearTimeout(guideTimer);
+    stage.dataset.center='xy';
+    guideTimer=setTimeout(hideGuides,300);
+  };
   $('cropLayout').onclick=()=>{overlay=!overlay;preview(crop)};
   $('cropApply').onclick=()=>{
     dialog.close();
@@ -987,10 +1021,15 @@ function savePlacement(pose){
     const img=$('bd').children[state.backs.indexOf(state.bg)]?.firstElementChild;
     if(img)frameThumbnail(img,crop);
   };
-  dialog.onclose=()=>{pointers.clear();cancelAnimationFrame(raf)};
-  function move(zoom,a,b){
-    if(!moving)return preview(reposition(activeImage(),height,crop,zoom,a,b));
-    preview(movePrint(box,crop,zoom,a,b));
+  dialog.onclose=()=>{pointers.clear();raw=null;hideGuides();cancelAnimationFrame(raf)};
+  function move(zoom,a,b,guide=false){
+    const from=raw||crop;
+    const next=moving?fitPlacement(box,movePrint(box,from,zoom,a,b)):
+      reposition(activeImage(),height,from,zoom,a,b);
+    if(guide&&poster){
+      if(pointers.size)raw=next;
+      preview(alignPoster(stage,moving?box:null,next,radius));
+    }else preview(next);
   }
   range.oninput=()=>{
     const center=moving?{x:box.x+crop.x,y:box.y+crop.y}:{x:W/2,y:height/2};
@@ -1001,10 +1040,14 @@ function savePlacement(pose){
     const offset={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key];
     if(!offset)return;
     e.preventDefault();
-    move(crop.zoom,{x:0,y:0},{x:offset[0],y:offset[1]});
+    clearTimeout(guideTimer);
+    radius=snapRadius(view);
+    move(crop.zoom,{x:0,y:0},{x:offset[0],y:offset[1]},true);
   };
+  view.onkeyup=view.onblur=()=>{if(!pointers.size)hideGuides()};
   view.onpointerdown=e=>{
     if(e.button!==0||pointers.size>=2)return;
+    if(!pointers.size){clearTimeout(guideTimer);radius=snapRadius(view)}
     view.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,storyPoint(view,e));
   };
@@ -1014,9 +1057,11 @@ function savePlacement(pose){
     pointers.set(e.pointerId,storyPoint(view,e));
     const b=gesture(pointers);
     const zoom=a.distance?Math.min(range.max/100,Math.max(range.min/100,crop.zoom*b.distance/a.distance)):crop.zoom;
-    move(zoom,a,b);
+    move(zoom,a,b,true);
   };
-  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>pointers.delete(e.pointerId);
+  view.onpointerup=view.onpointercancel=view.onlostpointercapture=e=>{
+    if(pointers.delete(e.pointerId)&&!pointers.size){raw=null;hideGuides()}
+  };
 })();
 function artwork(){
   $('remove').hidden=!state.avatar;
@@ -1265,7 +1310,7 @@ function cycleBackdrop(step){
 function movePosterDrag(frame,e){
   const drag=posterDrag;
   if(!drag?.points.has(e.pointerId))return;
-  const {box,pose,points,grip}=drag;
+  const {box,points,grip}=drag,pose=drag.raw||drag.pose;
   if(!drag.moved){
     if(points.size===1&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<4)return;
     drag.moved=true;
@@ -1284,7 +1329,8 @@ function movePosterDrag(frame,e){
     a=b=anchor;
   }else if(a.distance)zoom*=b.distance/a.distance;
   zoom=Math.min(box?posterLimits(box):3,Math.max(box?0.25:1,zoom));
-  drag.pose=box?fitPlacement(box,movePrint(box,pose,zoom,a,b)):reposition(media.poster,H,pose,zoom,a,b);
+  drag.raw=box?fitPlacement(box,movePrint(box,pose,zoom,a,b)):reposition(media.poster,H,pose,zoom,a,b);
+  drag.pose=alignPoster(frame,box,drag.raw,grip?0:drag.radius);
   cancelAnimationFrame(posterTick);
   posterTick=requestAnimationFrame(()=>{
     if(posterDrag!==drag)return;
@@ -1298,6 +1344,7 @@ function endPosterDrag(commit){
   posterDrag=null;
   cancelAnimationFrame(posterTick);
   if(!drag?.moved)return;
+  $('frame').dataset.center=commit?'':'-';
   $('frame').classList.remove('adjusting','resizing');
   setActions();
   if(commit&&state.style===drag.style&&savePlacement(drag.pose))return;
@@ -1313,7 +1360,7 @@ for(const frame of [$('frame'),$('large')]){
     const editable=main&&livePoster&&!loading&&!request&&!artBusy()&&state.style===lastStyle;
     if(editable&&(posterDrag||grip||e.target===posterTarget||(!e.isPrimary&&swipe))){
       if(!posterDrag){
-        posterDrag={...livePoster,style:state.style,points:new Map(),grip,startX:e.clientX,startY:e.clientY};
+        posterDrag={...livePoster,style:state.style,points:new Map(),grip,radius:snapRadius(frame),startX:e.clientX,startY:e.clientY};
         // Let the two fingers straddle a poster smaller than a fingertip.
         if(!e.isPrimary&&swipe)posterDrag.points.set(swipe.id,storyPoint(frame,swipe));
         swiped=false;swipe=null;

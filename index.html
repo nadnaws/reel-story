@@ -254,7 +254,9 @@
 <dialog id="cropDialog" aria-labelledby="cropTitle">
   <div class="cropPanel">
     <div class="heading"><button id="cropCancel">Cancel</button><h2 id="cropTitle">Frame backdrop</h2><button id="cropApply">Done</button></div>
-    <canvas tabindex="0" id="cropView" width="540" height="960" aria-label="Backdrop position" aria-describedby="cropHint"></canvas>
+    <div id="cropStage">
+      <canvas tabindex="0" id="cropView" width="540" height="960" aria-label="Backdrop position" aria-describedby="cropHint"></canvas>
+    </div>
     <div class="cropTools">
       <p id="cropHint">Drag to move · Pinch to zoom</p>
       <p id="cropQuality" role="status"></p>

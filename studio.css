@@ -174,7 +174,8 @@ p:empty{display:none}
 #cropApply,#cropLayout[aria-pressed=true]{color:var(--warm)}
 #cropLayout::before{content:'';display:block;width:12px;height:12px;box-shadow:inset 0 0 0 1.5px currentColor;border-radius:50%}
 #cropLayout[aria-pressed=true]::before{background:var(--warm);border:2px solid #151517;outline:1px solid var(--warm);width:8px;height:8px}
-#cropView{display:block;min-width:0;width:min(100%,calc((95dvh - 236px)*.5625));margin:auto;height:auto;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#cropStage{position:relative;min-width:0;width:min(100%,calc((95dvh - 236px)*.5625));margin:auto}
+#cropView{display:block;width:100%;height:auto;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #cropView:active{cursor:grabbing}
 #cropView:focus-visible,#cropZoom:focus-visible{outline:2px solid var(--warm);outline-offset:3px}
 #cropHint{color:var(--sub);font-size:13px;text-align:center;margin:2px 0 4px}
@@ -186,7 +187,7 @@ p:empty{display:none}
 @media(max-height:540px) and (orientation:landscape){
  #cropDialog{width:min(95vw,690px)}
  .cropPanel{grid-template-columns:36% minmax(0,1fr);grid-template-rows:auto 1fr;align-items:center}
- #cropView{grid-area:1/1/3/2;width:min(100%,calc((94dvh - 28px)*.5625))}
+ #cropStage{grid-area:1/1/3/2;width:min(100%,calc((94dvh - 28px)*.5625))}
 }
 #portrait h2{margin-right:auto}
 #remove{margin-right:15px}
@@ -199,6 +200,16 @@ footer{margin-top:var(--gap);padding-bottom:12px}
 #frame{position:relative;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;width:min(calc((100cqh - 112px) * .5625),82cqw,486px);border-radius:14px;overflow:hidden;box-shadow:0 24px 55px #0009,0 0 0 1px #ffffff24;cursor:zoom-in}
 #out,#quickView{width:100%;height:auto;display:block}
 #frame.editable{touch-action:none}
+/* Keep alignment feedback above the poster and out of exported pixels. */
+:is(#frame,#cropStage)::before,:is(#frame,#cropStage)::after{
+ content:'';position:absolute;z-index:2;pointer-events:none;opacity:0;
+ background:linear-gradient(var(--axis),transparent,var(--warm) 7%,#ffe5c9 50%,var(--warm) 93%,transparent);
+ box-shadow:0 0 2px #8c300c,0 0 7px #ff8047b3;transition:opacity 110ms ease-out
+}
+:is(#frame,#cropStage)::before{--axis:to bottom;top:0;left:50%;transform:translateX(-50%);width:1px;height:100%}
+:is(#frame,#cropStage)::after{--axis:to right;top:50%;left:0;transform:translateY(-50%);height:1px;width:100%}
+:is(#frame,#cropStage)[data-center*="x"]::before,:is(#frame,#cropStage)[data-center*="y"]::after{opacity:1;transition-duration:50ms}
+:is(#frame,#cropStage)[data-center=""]::before,:is(#frame,#cropStage)[data-center=""]::after{transition:opacity 220ms ease-out 90ms}
 #posterTarget{position:absolute;z-index:1;cursor:grab;border-radius:4px}
 #posterGrip{display:none;position:absolute;right:0;bottom:0;align-items:center;justify-content:center;cursor:nwse-resize;width:26px;height:26px;border-radius:50%;background:#151517dc;color:white;box-shadow:var(--edge),0 2px 8px #0005}
 #posterGrip svg{width:15px;height:15px;pointer-events:none}
