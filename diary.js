@@ -12,11 +12,11 @@
     ['Make it yours', 'Drag the poster, pinch to resize or swipe the background. Then tap Share story.']
   ];
   // Increment only for a feature announcement, independently of deployments.
-  const edition=3;
+  const edition=4;
   const highlights=[
-    ['Move your poster', 'Drag or pinch right on the preview. On desktop, drag the corner to resize.'],
-    ['Cover', 'Zoom and pan the full-screen poster to frame your favorite detail.'],
-    [films.vertical, 'Switch between light and dark in Styles.']
+    ['Light and color', 'Try Prism’s fluted glass, Palette’s colors sampled from your frame, or Ripple’s reflection.'],
+    ['Retro frames', 'Put your film on a vintage TV with Replay or inside a colorful star with Starlet.'],
+    ['Classic cinema', 'Choose Velvet’s gilded theater arch or Silver’s black-and-white still.']
   ];
   const seenKey=demo?'premiere.preview.features':'premiere.features';
   const spot=$('spotlight');
