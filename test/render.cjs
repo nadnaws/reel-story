@@ -105,7 +105,8 @@ const run=source=>vm.runInContext(source,ctx);
   // Model the strip at phone width. Browsing and selecting are separate.
   const rail=elements.rail,tiles=rail.children;
   assert.deepEqual(tiles.map(tile=>tile['aria-label']),[
-    'Spotlight','Diary','Ticket','Spine','Score','Quote','Tint','Inset','Cover','Still','Minimal'
+    'Spotlight','Diary','Ticket','Spine','Prism','Palette','Replay','Starlet','Velvet','Silver','Ripple',
+    'Score','Quote','Tint','Inset','Cover','Still','Minimal'
   ]);
   assert.equal(tiles[0]['aria-pressed'],'true');
   assert.equal(run('state.style'),tiles[0].dataset.style);
@@ -464,7 +465,7 @@ const run=source=>vm.runInContext(source,ctx);
     run("state=sample();media={poster,bg,favs:[]};recent.length=future.length=0;refresh();render()");
     console.log('Live poster tap, drag, pinch, resize handle, cancellation, undo grouping and export passed');
   }
-  const grid=createCanvas(1080,1536),c=grid.getContext('2d');
+  const grid=createCanvas(1080,1920),c=grid.getContext('2d');
   const keys=run('[...Object.keys(films),...Object.keys(profiles),...Object.keys(lists)]');
   let i=0;
   for(ctx.key of keys){
@@ -485,7 +486,63 @@ const run=source=>vm.runInContext(source,ctx);
     if(ctx.key==='diary'&&process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-story.png',elements.out.toBuffer('image/png'));
   }
   if(process.env.PREVIEW)fs.writeFileSync(process.env.PREVIEW+'-grid.jpg',grid.toBuffer('image/jpeg',90));
-  assert.equal(i,16);
+  assert.equal(i,23);
+  for(ctx.key of run('Object.keys(reviewDesigns.names)')){
+    run("state={...sample(),ty:'review',style:key,rv:'One quick thought.',crop:{x:.8,y:.2,zoom:1.5}};media={poster,bg,avatar:poster};refresh();render()");
+    assert.equal(elements.reviewTip.textContent,'');
+    assert.equal(elements.accents.hidden,ctx.key!=='starlet');
+    assert.equal(run('reviewFont(key)'),ctx.key==='velvet'?'sans':'serif');
+    assert.equal(run('storyAccent(key)'),ctx.key==='starlet'?'#f7a2d5':'#ff8047');
+    for(ctx.font of ['serif','sans','mono']){
+      run("state.rv='This scene stayed with me. '.repeat(32);state.ti='A very long film title '.repeat(5);state[fontKey(key)]=font;render()");
+      assert(run("slides.length>1 && slides.every(p=>p.rows.length<=p.n)"));
+      assert.equal(run("slides.flatMap(p=>p.rows).join(' ')"),run("state.rv.trim()"));
+      run("showSlide(slides.length-1);render()");
+      assert(run("slide===slides.length-1"));
+    }
+    run("state={...blank(),style:key};media={};render()");
+    assert.equal(run("slides.length"),0);
+  }
+  {
+    const pen=createCanvas(1080,1920).getContext('2d');
+    const labels=[];
+    pen.fillText=function(text,x,y){
+      labels.push({text,x,y,width:this.measureText(text).width,font:this.font});
+    };
+    for(const title of ['La La Land','The Further Mis-Adventures of Cliff Booth']){
+      labels.length=0;
+      run("setRV(reviewFont('velvet'));X.velvet")(pen,{title,review:'One quick thought.'});
+      const rows=labels.filter(l=>l.y>1018&&l.y<=1165);
+      assert.equal(rows.map(l=>l.text).join(' '),title.toUpperCase());
+      assert(rows.every(l=>l.x===540&&l.width<=770&&parseFloat(l.font.match(/[0-9]+px/)[0])<=108));
+      assert.match(labels.find(l=>l.text==='One quick thought.').font,/Inter|sans-serif/);
+    }
+  }
+  // The effects must follow a change of crop on the same image.
+  {
+    const scene=createCanvas(800,200),paint=scene.getContext('2d');
+    paint.fillStyle='red';paint.fillRect(0,0,400,200);
+    paint.fillStyle='blue';paint.fillRect(400,0,400,200);
+    const pen=createCanvas(1080,1920).getContext('2d');
+    for(const [style,y] of [['palette',1180],['prism',1460],['ripple',1140]]){
+      const draw=run('X.'+style);
+      for(const x of [0,1,0]){
+        draw(pen,{title:'',bg:scene,crop:{x,y:.5,zoom:1}});
+        const [red,,blue]=pen.getImageData(128,y,1,1).data;
+        assert(x?blue>red:red>blue,style+' effect used stale artwork');
+      }
+    }
+  }
+  run("state={...sample(),style:'velvet'};refresh()");
+  elements.fonts.children.find(b=>b.dataset.f==='mono').click();
+  assert.equal(run("reviewFont('velvet')"),'mono');
+  assert.equal(run("reviewFont('silver')"),'serif');
+  run("state.style='starlet';refresh()");
+  elements.custom.oninput({target:{value:'#aabbcc'}});
+  assert.equal(run("storyAccent('starlet')"),'#aabbcc');
+  assert.equal(run("storyAccent('score')"),'#ff8047');
+  console.log('Seven review styles, Velvet typography, pagination, custom framing and empty states passed');
+  run("state=sample();media={poster,bg};render()");
   // Measure the rotated ink in both thumbnail and Story coordinates.
   {
     const draw=run('verticalTitle');
@@ -756,7 +813,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.welcome.open&&!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotTitle.textContent,'What’s Premiere?');
   assert.equal(el.spotSteps.children.length,3);assert.equal(el.storyFan.children.length,3);
-  assert.equal(saved.get(featureKey),'3');assert.equal(calls.length,0);
+  assert.equal(saved.get(featureKey),'4');assert.equal(calls.length,0);
   el.spotNext.click();assert.equal(el.spotlight.dataset.page,'1');
   el.spotBack.click();assert.equal(el.spotlight.dataset.page,'0');
   const swipeGuide=(dx,dy)=>{
@@ -807,15 +864,15 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.spotlight.hidden&&returnTimer);assert(!saved.has(featureKey));
   returnTimer();assert(!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotNews.children.length,3);assert.equal(el.spotTitle.textContent,'What’s new');
-  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'3');
+  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'4');
   el.spotNext.click();assert(el.spotlight.hidden&&!el.welcomeShell.hidden);
   assert.equal(el.watchList.children.length,4);
   el.welcome.close();relaunch();returnTimer();await settle();
   assert(el.spotlight.hidden,'same edition is silent');el.welcome.close();
-  const nextEdition=diary.replace('const edition=3;', 'const edition=4;');
+  const nextEdition=diary.replace('const edition=4;', 'const edition=5;');
   motion.matches=true;run(nextEdition);await settle();
   assert(!el.spotlight.hidden&&el.returnIntro.hidden&&el.welcomeShell.hidden);
-  assert.equal(saved.get(featureKey),'4');
+  assert.equal(saved.get(featureKey),'5');
   let dismissed=false;
   el.welcome.oncancel({preventDefault(){dismissed=true}});
   assert(dismissed&&el.spotlight.hidden&&!el.welcomeShell.hidden&&el.welcome.open);
@@ -1141,5 +1198,5 @@ const run=source=>vm.runInContext(source,ctx);
   assert.throws(()=>run("parseDiaryCSV('Review,Date\\ntext,2026',[])"));
   console.log('Swipes, crossfades, rewatch, two recap actions, month selection and CSV parsing passed');
 
-  console.log('18 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
+  console.log('25 layouts, Editorial migration, Collection cover and text variants, fixed star and heart colors, retired draft fallback, multi-story pagination, truncation warning, history, immediate file sharing, 1080x1920 PNG, JPEG, link handling and import reset passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
