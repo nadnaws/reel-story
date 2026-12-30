@@ -105,7 +105,7 @@ const run=source=>vm.runInContext(source,ctx);
   // Model the strip at phone width. Browsing and selecting are separate.
   const rail=elements.rail,tiles=rail.children;
   assert.deepEqual(tiles.map(tile=>tile['aria-label']),[
-    'Spotlight','Diary','Ticket','Spine','Prism','Palette','Replay','Acid','Lucent','Jewel','Silver','Ripple',
+    'Spotlight','Diary','Ticket','Spine','Prism','Palette','Replay','Fold','Lucent','Jewel','Silver','Ripple',
     'Score','Quote','Tint','Inset','Cover','Still','Minimal'
   ]);
   assert.equal(tiles[0]['aria-pressed'],'true');
@@ -491,7 +491,7 @@ const run=source=>vm.runInContext(source,ctx);
     run("state={...sample(),ty:'review',style:key,rv:'One quick thought.',crop:{x:.8,y:.2,zoom:1.5}};media={poster,bg,avatar:poster};refresh();render()");
     assert.equal(elements.reviewTip.textContent,'');
     assert.equal(elements.accents.hidden,ctx.key!=='jewel');
-    assert.equal(run('reviewFont(key)'),['jewel','acid','lucent'].includes(ctx.key)?'sans':'serif');
+    assert.equal(run('reviewFont(key)'),['jewel','fold','lucent'].includes(ctx.key)?'sans':'serif');
     assert.equal(run('storyAccent(key)'),ctx.key==='jewel'?'#b9cce1':'#ff8047');
     for(ctx.font of ['serif','sans','mono']){
       run("state.rv='This scene stayed with me. '.repeat(32);state.ti='A very long film title '.repeat(5);state[fontKey(key)]=font;render()");
@@ -509,13 +509,14 @@ const run=source=>vm.runInContext(source,ctx);
     pen.fillText=function(text,x,y){
       labels.push({text,x,y,width:this.measureText(text).width,font:this.font});
     };
-    for(const style of ['acid','lucent','jewel']){
+    for(const style of ['fold','lucent','jewel']){
       const draw=run("setRV(reviewFont('"+style+"'),'"+style+"');X."+style);
       for(const title of ['Heat','La La Land','The Further Mis-Adventures of Cliff Booth','Everything Everywhere All at Once']){
         labels.length=0;
         draw(pen,{title,review:'One quick thought.'});
-        const rows=labels.filter(l=>style==='jewel'?l.x===29&&l.y<=-187:style==='acid'?l.y<=550:l.y<=1284);
-        assert.equal(rows.map(l=>l.text).join(' '),style==='acid'?title.toUpperCase():title);
+        const rows=labels.filter(l=>style==='jewel'?l.x===29&&l.y<=-187:style==='fold'?l.y<=461:l.y<=1284);
+        assert.equal(rows.map(l=>l.text).join(' '),title);
+        if(style==='fold')assert(rows.every(l=>l.width<=928&&l.y>300));
         if(style==='jewel')assert(rows.every(l=>l.width<=646));
         const review=labels.find(l=>l.text==='One quick thought.');
         assert.match(review.font,style==='jewel'?/Inter|sans-serif/:/DM Sans/);
@@ -529,7 +530,7 @@ const run=source=>vm.runInContext(source,ctx);
     paint.fillStyle='#3531ef';paint.fillRect(400,0,400,300);
     const pen=createCanvas(216,384).getContext('2d');
     pen.scale(.2,.2);
-    for(const style of ['acid','lucent']){
+    for(const style of ['fold','lucent']){
       const draw=run('X.'+style);
       const d={title:'Heat',bg:scene,crop:{x:0,y:.5,zoom:1}};
       const sample=()=>{draw(pen,d);return Buffer.from(pen.getImageData(0,0,216,224).data)};
@@ -568,7 +569,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert(!jewelBefore.equals(elements.out.toBuffer('image/png')),'Jewel tint did not update');
   assert.equal(run("storyAccent('jewel')"),'#aabbcc');
   assert.equal(run("storyAccent('score')"),'#ff8047');
-  console.log('Eight review styles, Acid, Lucent and Jewel typography, pagination, custom framing and empty states passed');
+  console.log('Eight review styles, Fold, Lucent and Jewel typography, pagination, custom framing and empty states passed');
   run("state=sample();media={poster,bg};render()");
   // Measure the rotated ink in both thumbnail and Story coordinates.
   {
@@ -747,6 +748,11 @@ const run=source=>vm.runInContext(source,ctx);
   }
   run("state.ty='list';state.style='paper';ensureStyle()");
   assert.equal(run('state.style'),'paper');
+  assert(!keys.includes('acid')&&!run('X.acid'));
+  run("state={...sample(),style:'acid',acidFont:'mono',crop:{x:.2,y:.7,zoom:1.5}};ensureStyle();render()");
+  assert.equal(run('state.style'),'fold');
+  assert.equal(run("reviewFont('fold')"),'mono');
+  assert(run('state.rv===sample().rv && state.bg===sample().bg && state.crop.x===.2 && state.crop.zoom===1.5'));
   for(const retired of ['gallery','credits','cinema','card','starlet','velvet','rushes']){
     ctx.retired=retired;
     assert(!keys.includes(retired));
@@ -841,7 +847,7 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.welcome.open&&!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotTitle.textContent,'What’s Premiere?');
   assert.equal(el.spotSteps.children.length,3);assert.equal(el.storyFan.children.length,3);
-  assert.equal(saved.get(featureKey),'5');assert.equal(calls.length,0);
+  assert.equal(saved.get(featureKey),'6');assert.equal(calls.length,0);
   el.spotNext.click();assert.equal(el.spotlight.dataset.page,'1');
   el.spotBack.click();assert.equal(el.spotlight.dataset.page,'0');
   const swipeGuide=(dx,dy)=>{
@@ -892,15 +898,19 @@ const run=source=>vm.runInContext(source,ctx);
   assert(el.spotlight.hidden&&returnTimer);assert(!saved.has(featureKey));
   returnTimer();assert(!el.spotlight.hidden&&el.welcomeShell.hidden);
   assert.equal(el.spotNews.children.length,3);assert.equal(el.spotTitle.textContent,'What’s new');
-  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'5');
+  assert(el.spotSteps.hidden&&el.spotSkip.hidden);assert.equal(saved.get(featureKey),'6');
   el.spotNext.click();assert(el.spotlight.hidden&&!el.welcomeShell.hidden);
   assert.equal(el.watchList.children.length,4);
   el.welcome.close();relaunch();returnTimer();await settle();
   assert(el.spotlight.hidden,'same edition is silent');el.welcome.close();
-  const nextEdition=diary.replace('const edition=5;', 'const edition=6;');
+  saved.set(featureKey,'5');relaunch();returnTimer();await settle();
+  assert.equal(el.spotNews.children.length,1);
+  assert.equal(el.spotNews.children[0].children[0].textContent,'Fold');
+  el.spotNext.click();el.welcome.close();
+  const nextEdition=diary.replace('const edition=6;', 'const edition=7;');
   motion.matches=true;run(nextEdition);await settle();
   assert(!el.spotlight.hidden&&el.returnIntro.hidden&&el.welcomeShell.hidden);
-  assert.equal(saved.get(featureKey),'6');
+  assert.equal(saved.get(featureKey),'7');
   let dismissed=false;
   el.welcome.oncancel({preventDefault(){dismissed=true}});
   assert(dismissed&&el.spotlight.hidden&&!el.welcomeShell.hidden&&el.welcome.open);
