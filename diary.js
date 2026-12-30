@@ -12,9 +12,9 @@
     ['Make it yours', 'Drag the poster, pinch to resize or swipe the background. Then tap Share story.']
   ];
   // Increment only for a feature announcement, independently of deployments.
-  const edition=5;
+  const edition=6;
   const highlights=[
-    ['Acid', 'Turn a still into a two-color print. Change the artwork to try a new palette.'],
+    ['Fold', 'Turn a still into a folded photo. The paper picks up a tint from your artwork.'],
     ['Lucent', 'See your scene bend along a curved glass edge above your review.'],
     ['Jewel', 'Make a collectible CD cover and choose the tint of its reflective background.']
   ];
@@ -75,7 +75,7 @@
       $('spotBack').hidden=true;
       $('spotLabel').textContent='Continue';
       $('spotNews').replaceChildren();
-      for(const [title,detail] of highlights){
+      for(const [title,detail] of highlights.slice(0,featureMarker()===5?1:highlights.length)){
         const item=document.createElement('li'),name=document.createElement('strong');
         name.textContent=title;item.append(name,detail);$('spotNews').append(item);
       }

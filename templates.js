@@ -8,7 +8,7 @@ const centeredCrop={x:.5,y:.5,zoom:1};
 // Heights normalized to the full canvas width for backdrop gestures.
 const backdropHeights={
   backdrop:1220,backdrop2:1320,score:752,prism:1170,ripple:690,
-  palette:W*622/888,replay:W*562/665,acid:958,lucent:1260,jewel:W*699/754
+  palette:W*622/888,replay:W*562/665,fold:W*746/1008,lucent:1260,jewel:W*699/754
 };
 function backdropHeight(style,im){
   if(style==='silver'&&im.width>im.height*1.3)return 815;
@@ -897,9 +897,9 @@ Object.keys(LB).forEach(function(k){var f=X[k],o=LB[k];X[k]=function(c,D){f(c,D)
 var RVF={hand:{fam:'"Bradley Hand","Segoe Print","Comic Sans MS",cursive',k:1,it:0},serif:{fam:NS,k:1,it:1},sans:{fam:IN,k:.9,it:0},mono:{fam:MO,k:.74,it:0}},RV={fam:NS,st:function(s){return s},sz:function(a){return a}};
 function setRV(k,style){
   var f=RVF[k];
-  const modern=k==='sans'&&(style==='acid'||style==='lucent');
+  const modern=k==='sans'&&(style==='fold'||style==='lucent');
   RV.fam=modern?'"DM Sans",'+IN:f.fam;
-  RV.spacing=modern?(style==='acid'?'-2.5px':'-1.7px'):'0px';
+  RV.spacing=modern?(style==='fold'?'-2.9px':'-1.7px'):'0px';
   RV.st=function(s){return f.it?s:s.replace('italic ','')};RV.sz=function(a){return a.map(function(x){return Math.round(x*f.k)})}}
 
 // Collection follows Editorial's paper, typography, margins and poster treatment.
@@ -1111,7 +1111,7 @@ X.monthly=function(c,D){
 // Film layouts in the studio's 1080 × 1920 coordinate system.
 // Keep pagination and drawing on the same type scale, including user fonts.
 const reviewDesigns=(()=>{
-  const names={prism:'Prism',palette:'Palette',replay:'Replay',acid:'Acid',lucent:'Lucent',jewel:'Jewel',silver:'Silver',ripple:'Ripple'};
+  const names={prism:'Prism',palette:'Palette',replay:'Replay',fold:'Fold',lucent:'Lucent',jewel:'Jewel',silver:'Silver',ripple:'Ripple'};
   const ivory='#fbf4e8',ink='#181718',serif='Georgia,"Times New Roman",serif';
   const specs={
     jewel:    [824,1390,1515,1.2,[60,55,46,41]],
@@ -1120,12 +1120,12 @@ const reviewDesigns=(()=>{
     prism:    [810,1390,1530,1.19,[54,49,43,38]],
     palette:  [885,1341,1496,1.15,[65,57,49,42]],
     replay:   [864,1356,1517,1.17,[60,53,47,41]],
-    acid:     [940,1486,1602,1.14,[68,58,49,42]],
+    fold:     [925,1470,1570,1.14,[69,59,49,42]],
     lucent:   [890,1522,1622,1.13,[57,51,46,40]],
   };
   function box(key){
     const [width,start,bottom,spacing,sizes]=specs[key];
-    const weight=key==='silver'?'italic 400':key==='acid'?'700':'400';
+    const weight=key==='silver'?'italic 400':'400';
     return {width,start,bottom,spacing,sizes:RV.sz(sizes),weight};
   }
   function group(c,x,y,a,fn){
@@ -1405,105 +1405,92 @@ const reviewDesigns=(()=>{
   const clamp=(x,a=0,b=1)=>max(a,min(b,x));
   const mix=(a,b,f)=>a*(1-f)+b*f;
   const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
-  function hueRGB(h,s,l){
-    const a=s*min(l,1-l);
-    return [0,8,4].map(n=>{
-        let k=(n+(h+720)/30)%12;
-        return round(255*(l-a*max(-1,min(k-3,9-k,1))));
-    });
-  }
-  function rgb(v){return 'rgb('+v.join(',')+')'}
-  function luma(v){
-    const [r,g,b]=v.map(x=>x<10.32?x/3294.6:Math.pow((x/255+.055)/1.055,2.4));
-    return .2126*r+.7152*g+.0722*b
-  }
-  function inks(image){
-    const hist=new Float32Array(36);let lightness=0,count=0;
-    for(let i=0;i<image.length;i+=4*23){
-        const r=image[i]/255,g=image[i+1]/255,b=image[i+2]/255;
-        const hi=max(r,g,b),lo=min(r,g,b),spread=hi-lo;
-        lightness+=.30*r+.59*g+.11*b;count++;if(spread<.075)continue;
+  // Measure the visible crop, so the paper tint follows a change of artwork.
+  // Prefer quieter columns for the creases, especially across the upper half
+  // of the image. Use the same sample size for thumbnails and the full story.
+  function foldPaper(src){
+    const pixels=samplePixels(src,0,0,src.width,src.height,100,74);
+    const stops=[0,186,439,709,924];
+    if(!pixels)return {paper:'#e4e5f0',stops};
+    const hues=new Float32Array(36),detail=new Float32Array(100);
+    for(let i=0;i<pixels.length;i+=4){
+      const r=pixels[i]/255,g=pixels[i+1]/255,b=pixels[i+2]/255;
+      const hi=max(r,g,b),spread=hi-min(r,g,b);
+      if(spread>.075){
         const h=hi===r?(g-b)/spread:hi===g?(b-r)/spread+2:(r-g)/spread+4;
-        const n=round(6*h+36)%36;
-        const w=spread**1.45*hi;
-        for(let j=-2;j<=2;j++)hist[(n+j+36)%36]+=w*(3-Math.abs(j))
+        const bin=round(6*h+36)%36,weight=spread**1.45*hi;
+        for(let j=-2;j<=2;j++)hues[(bin+j+36)%36]+=weight*(3-Math.abs(j));
+      }
+      const x=i/4%100,y=Math.floor(i/400);
+      if(y<10||y>44||!x)continue;
+      for(let k=i;k<i+3;k++)detail[x]+=Math.abs(pixels[k]-pixels[k-4])/255;
     }
-    const peak=max(...hist),h=peak?hist.indexOf(peak)*10:235;
-    // Bias ink toward the darker hue family and let the brighter dye carry the paper.
-    const paperHue=h>=162&&h<305?h-181+85*smooth((.34-lightness/count)/.16)-18*exp(-(((h-210)/28)**2)):h;
-    const inkHue=h>=162&&h<305?h: h>36&&h<162?h+154:h-28;
-    let paper=hueRGB(paperHue,.99,.565),ink=hueRGB(inkHue,.84,.325);
-    for(let k=0;k<24&&(luma(paper)+.05)/(luma(ink)+.05)<6.6;k++){
-        ink=hueRGB(inkHue,.84,.32-.007*k);
-        paper=hueRGB(paperHue,.98,.575+.008*k);
-    }
-    return {paper,ink,peak:h};
-  }
-
-  function printPlate(c,d,scale){
-    const sw=W*scale,sh=round(958*scale);
-    backdrop(c,d,0,0,W,958);
-    const b=c.getImageData(0,0,sw,sh),v=b.data;
-    const {ink,paper}=inks(v);
-    // Normalize the exposure using percentiles before screening the print.
-    const hist=new Uint32Array(256);
-    for(let i=0;i<v.length;i+=4){
-      const lum=round(.26*v[i]+.62*v[i+1]+.12*v[i+2]);
-      hist[lum]++;v[i]=lum;
-    }
-    function cut(f){
-      let n=sw*sh*f;
-      for(let j=0;j<256;j++){n-=hist[j];if(n<=0)return j}
-      return 255;
-    }
-    const lo=cut(.045),hi=max(lo+40,cut(.94));
-    const phase=new Float32Array(4096);
-    for(let i=0;i<phase.length;i++)phase[i]=Math.cos(Math.PI*2*i/4096);
-    let seed=3413;
-    const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
-    for(let y=0,i=0;y<sh;y++){
-      const t=smooth((y/scale-154)/151),u=smooth((sh-y)/scale/172);
-      for(let x=0;x<sw;x++,i+=4){
-        const key=clamp((v[i]-lo)/(hi-lo));
-        const light=(1-(1-key)*t)*u;
-        const mesh=phase[(x*620+y*284)&4095]+phase[(y*620-x*284)&4095];
-        const f=scale===1?.27*light+.73*clamp((light-.5+.246*mesh)*6+.5):light;
-        const speck=(random()-.5)*18;
-        for(let k=0;k<3;k++)v[i+k]=mix(ink[k],paper[k],f)+speck;
+    for(let j=1;j<4;j++){
+      const target=stops[j];
+      let best=Infinity;
+      for(let offset=-80;offset<=80;offset+=10){
+        const x=round((target+offset)*100/924);
+        let cost=offset*offset/100;
+        for(let k=x-3;k<=x+3;k++)cost+=detail[k];
+        if(cost<best){best=cost;stops[j]=target+offset}
       }
     }
-    const dark=rgb(ink),light=rgb(paper);
-    fill(c,light,0,0,W,540);fill(c,dark,0,540,W,H-540);
-    c.putImageData(b,0,round(431*scale));
-    return {light,dark};
+    const peak=max(...hues),hue=peak?hues.indexOf(peak)*10:235;
+    return {paper:'hsl('+(hue-9)+',32%,90.4%)',stops};
   }
 
-  function printTitle(c,value,color){
-    const name=value.toUpperCase(),face='Oswald,"Arial Narrow",'+IN;
-    c.save();c.font='700 344px '+face;c.letterSpacing='-3px';c.fillStyle=color;
-    const m=c.measureText(name),width=m.actualBoundingBoxRight+m.actualBoundingBoxLeft;
-    const sx=min(1.6,946/width),sy=min(1.55,300/m.actualBoundingBoxAscent);
-    if(!width||!m.actualBoundingBoxAscent||sx<sy*.54){
+  function foldedPrint(c,d,scale){
+    const src=layer(1008,746),pen=src.getContext('2d');
+    if(!pen)return null;
+    backdrop(pen,d,0,0,src.width,src.height);
+    const {paper,stops}=foldPaper(src),edge=[20,-34,39,-33,21];
+    fill(c,paper);
+    c.save();c.translate(78,559);
+    c.save();
+    shadow(c,45,27,.48);
+    c.shadowOffsetX=15*scale;
+    c.beginPath();
+    for(let j=0;j<5;j++)c.lineTo(stops[j],665-edge[j]*.5);
+    for(let j=4;j>=0;j--)c.lineTo(stops[j],edge[j]+70);
+    c.closePath();c.fillStyle='#282337';c.fill();c.restore();
+    // Map each source column to the tapered top and bottom of its panel.
+    // Use one strip per output pixel, including in the small style picker.
+    const step=1/scale;
+    for(let j=0;j<4;j++){
+      const x=stops[j],end=stops[j+1],a=edge[j],b=edge[j+1];
+      c.save();c.beginPath();
+      c.moveTo(x-.5,a);c.lineTo(end+.5,b);
+      c.lineTo(end+.5,690-b);c.lineTo(x-.5,690-a);
+      c.closePath();c.clip();
+      for(let col=x;col<end;col+=step){
+        const y=mix(a,b,(col-x)/(end-x));
+        c.drawImage(src,col*src.width/924,0,step*src.width/924,src.height,
+          col-.25*step,y-step,1.5*step,690-2*y+2*step);
+      }
+      const sheen=j%2?[[0,'#05102458'],[.1,'#1015274c'],[1,'#00001170']]:
+        [[0,'#fff1'],[.6,'#ffffff09'],[1,'#fffffa32']];
+      fill(c,linear(c,x,0,end,0,sheen),x-1,-45,end-x+2,780);
       c.restore();
-      title(c,name,540,542,946,286,face,color,'700','center',-.012);
-      return;
+      if(j)fill(c,j%2?'#fff9':'#09032888',x-.8,a,1.6,690-2*a);
     }
-    c.translate((W-width*sx)/2+m.actualBoundingBoxLeft*sx,551);
-    c.scale(sx,sy);c.fillText(name,0,0);c.restore();
+    c.restore();
+    filmGrain(c,.045);
+    return {paper};
   }
-  X.acid=(c,d)=>{
-    const art=effect(c,d,'acid',printPlate);
-    const {light,dark}=art?.colors||{dark:'#311390',light:'#c4ff33'};
+  X.fold=(c,d)=>{
+    const art=effect(c,d,'fold',foldedPrint),dark='#141420',face='"Fold Inter",'+IN;
     if(art?.colors)c.drawImage(art.canvas,0,0,W,H);
-    else{
-      fill(c,dark);fill(c,light,0,0,W,600);backdrop(c,d,0,600,W,700);
-    }
-    text(c,(d.dir||'').toUpperCase(),67,208,34,dark,720,'left',IN,'700',-.024);
-    text(c,d.year,1012,208,34,dark,180,'right',IN,'700',-.024);
-    printTitle(c,d.title,dark);
-    starRow(c,d,70,1390,31,'left');
-    review(c,d,'acid',68,'left',light);
-    credit(c,d,71,1684,938,light);
+    else{fill(c,'#e4e5f0');backdrop(c,d,78,559,924,690)}
+    group(c,138,234,0,()=>{
+      for(let j=0;j<6;j++){fill(c,'#ff4727',-54,-8,108,16);c.rotate(Math.PI/6)}
+    });
+    text(c,d.dir,1000,231,37,dark,754,'right',face,'400',-.04);
+    text(c,d.year,1000,278,37,dark,260,'right',face,'400',-.04);
+    title(c,d.title,70,461,928,185,face,dark,'700','left',-.062);
+    starRow(c,d,82,d.review?1396:1448,31,'left');
+    review(c,d,'fold',80,'left',dark);
+    fill(c,dark,82,1603,916,2);
+    credit(c,d,82,1682,916,dark);
   };
 
   // Bend the still along the surface normal. Only the narrow band at the
