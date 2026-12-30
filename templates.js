@@ -8,7 +8,7 @@ const centeredCrop={x:.5,y:.5,zoom:1};
 // Heights normalized to the full canvas width for backdrop gestures.
 const backdropHeights={
   backdrop:1220,backdrop2:1320,score:752,prism:1170,ripple:690,
-  palette:W*622/888,replay:W*562/665,starlet:W*797/794,velvet:W*753/722
+  palette:W*622/888,replay:W*562/665,acid:958,lucent:1260,jewel:W*699/754
 };
 function backdropHeight(style,im){
   if(style==='silver'&&im.width>im.height*1.3)return 815;
@@ -895,7 +895,12 @@ function lbx(c,x,y,col,sz,al){var r=sz*.4,sp=r*1.15,gap=sz*.4;c.font='500 '+sz+'
 var LB={quote:[540,1767,'center','rgba(255,255,255,.62)'],backdrop:[540,1800,'center','rgba(255,255,255,.62)'],backdrop2:[540,1797,'center','rgba(255,255,255,.62)'],ticket:[180,1287,'left','#7d7364'],poster:[997,181,'right','rgba(255,255,255,.7)'],duotone:[540,1687,'center','rgba(255,255,255,.62)'],editorial:[540,1763,'center','#776e63']};
 Object.keys(LB).forEach(function(k){var f=X[k],o=LB[k];X[k]=function(c,D){f(c,D);c.save();c.shadowColor='transparent';lbx(c,o[0],o[1],o[3],24,o[2]);c.restore()}});
 var RVF={hand:{fam:'"Bradley Hand","Segoe Print","Comic Sans MS",cursive',k:1,it:0},serif:{fam:NS,k:1,it:1},sans:{fam:IN,k:.9,it:0},mono:{fam:MO,k:.74,it:0}},RV={fam:NS,st:function(s){return s},sz:function(a){return a}};
-function setRV(k){var f=RVF[k];RV.fam=f.fam;RV.st=function(s){return f.it?s:s.replace('italic ','')};RV.sz=function(a){return a.map(function(x){return Math.round(x*f.k)})}}
+function setRV(k,style){
+  var f=RVF[k];
+  const modern=k==='sans'&&(style==='acid'||style==='lucent');
+  RV.fam=modern?'"DM Sans",'+IN:f.fam;
+  RV.spacing=modern?(style==='acid'?'-2.5px':'-1.7px'):'0px';
+  RV.st=function(s){return f.it?s:s.replace('italic ','')};RV.sz=function(a){return a.map(function(x){return Math.round(x*f.k)})}}
 
 // Collection follows Editorial's paper, typography, margins and poster treatment.
 X.collection=function(c,D){
@@ -1106,20 +1111,21 @@ X.monthly=function(c,D){
 // Film layouts in the studio's 1080 × 1920 coordinate system.
 // Keep pagination and drawing on the same type scale, including user fonts.
 const reviewDesigns=(()=>{
-  const names={prism:'Prism',palette:'Palette',replay:'Replay',starlet:'Starlet',velvet:'Velvet',silver:'Silver',ripple:'Ripple'};
+  const names={prism:'Prism',palette:'Palette',replay:'Replay',acid:'Acid',lucent:'Lucent',jewel:'Jewel',silver:'Silver',ripple:'Ripple'};
   const ivory='#fbf4e8',ink='#181718',serif='Georgia,"Times New Roman",serif';
   const specs={
-    velvet:   [770,1419,1518,1.18,[52,48,43,38]],
+    jewel:    [824,1390,1515,1.2,[60,55,46,41]],
     silver:   [848,1372,1534,1.15,[78,64,53,44]],
     ripple:   [812,1415,1535,1.17,[60,51,46,39]],
     prism:    [810,1390,1530,1.19,[54,49,43,38]],
     palette:  [885,1341,1496,1.15,[65,57,49,42]],
     replay:   [864,1356,1517,1.17,[60,53,47,41]],
-    starlet:  [807,1367,1518,1.16,[60,53,48,41]],
+    acid:     [940,1486,1602,1.14,[68,58,49,42]],
+    lucent:   [890,1522,1622,1.13,[57,51,46,40]],
   };
   function box(key){
     const [width,start,bottom,spacing,sizes]=specs[key];
-    const weight=key==='silver'||key==='starlet'?'italic 400':'400';
+    const weight=key==='silver'?'italic 400':key==='acid'?'700':'400';
     return {width,start,bottom,spacing,sizes:RV.sz(sizes),weight};
   }
   function group(c,x,y,a,fn){
@@ -1155,6 +1161,7 @@ const reviewDesigns=(()=>{
   }
   function review(c,d,key,x,align,color){
     if(!d.review)return;
+    c.save();c.letterSpacing=RV.spacing||'0px';
     const b=box(key),f=d.split||fitBox(c,d.review,RV.fam,RV.st(b.weight),b.sizes,b.width,b.start,b.bottom,b.spacing);
     let rows=f.rows;
     if(!d.split&&rows.length===2&&d.review.length<200&&!d.review.includes('\n')){
@@ -1168,7 +1175,7 @@ const reviewDesigns=(()=>{
       }
     }
     const y=(b.start+b.bottom-(rows.length-1)*f.lh)/2;
-    c.save();c.textAlign=align;c.fillStyle=color;
+    c.textAlign=align;c.fillStyle=color;
     c.font=RV.st(b.weight)+' '+f.s+'px '+RV.fam;
     rows.forEach((row,i)=>c.fillText(row,x,y+i*f.lh,b.width));c.restore();
   }
@@ -1177,25 +1184,13 @@ const reviewDesigns=(()=>{
     if(d.avatar)circ(c,d.avatar,x+28,y-11,28);
     text(c,'@'+(d.user||'you'),x+pad,y,34,color,w-275-pad);
     c.save();lbx(c,x+w,y,color,29,'right');c.restore();
-    if(d.split)text(c,d.split.index+' / '+d.split.total,540,1716,28,color,240,'center',MO);
+    if(d.split)text(c,d.split.index+' / '+d.split.total,540,Math.max(1716,y+52),28,color,240,'center',MO);
   }
   function backdrop(c,d,x,y,w,h){
     bgImage(c,{...d,bg:d.bg||d.poster},x,y,w,h);
   }
-  function accentPaper(){
-    const tone=/^#[0-9a-f]{6}$/i.test(accent)?accent:'#ff8047';
-    return tone.match(/[0-9a-f]{2}/ig).map((v,i)=>Math.round(parseInt(v,16)*.53+[255,242,215][i]*.47));
-  }
   function shadow(c,size,y,opacity=.36){
     c.shadowColor='rgba(0,0,0,'+opacity+')';c.shadowBlur=size*c.getTransform().a;c.shadowOffsetY=y*c.getTransform().a;
-  }
-  function sparkle(c,x,y,r,color){
-    group(c,x,y,0,()=>{
-      c.beginPath();c.moveTo(0,-r);
-      c.quadraticCurveTo(0,0,r*.66,0);c.quadraticCurveTo(0,0,0,r);
-      c.quadraticCurveTo(0,0,-r*.66,0);c.quadraticCurveTo(0,0,0,-r);
-      c.fillStyle=color;c.fill();
-    });
   }
   function rounded(c,x,y,w,h,r,color){
     rr(c,x,y,w,h,r);c.fillStyle=color;c.fill();
@@ -1357,81 +1352,307 @@ const reviewDesigns=(()=>{
     credit(c,d,88,1653,904,'#d8d3c9');
   };
 
-  function starMask(c,r){
-    const verts=[];
-    for(let i=0;i<10;i++){
-      const a=i*Math.PI/5-Math.PI/2,len=i%2?r*.614:r;
-      verts.push([len*Math.cos(a),len*Math.sin(a)]);
-    }
-    c.beginPath();
-    for(let i=0;i<10;i++){
-      const [x,y]=verts[i],next=verts[(i+1)%10],prev=verts[(i+9)%10];
-      const k=i%2?.19:.128;
-      const a=x+(prev[0]-x)*k,b=y+(prev[1]-y)*k;
-      if(i===0)c.moveTo(a,b);else c.lineTo(a,b);
-      c.quadraticCurveTo(x,y,x+(next[0]-x)*k,y+(next[1]-y)*k);
-    }
-    c.closePath();
-  }
-  X.starlet=(c,d)=>{
-    const blue='#243392',butter='#fff0a8',rose='#ff7955';
-    fill(c,'rgb('+accentPaper()+')');
-    group(c,540,580,-.125,()=>{
-      c.scale(.835,.835);
-      for(const [radius,color] of [[513,blue],[487,butter],[467,rose],[448,ivory]]){
-        starMask(c,radius);c.fillStyle=color;c.fill();
+  // One small, repeatable grain tile keeps the preview and export in register.
+  let grain;
+  function filmGrain(c,amount){
+    if(!grain){
+      const tile=document.createElement('canvas');tile.width=tile.height=223;
+      const pen=tile.getContext('2d');
+      if(!pen)return;
+      const pixels=pen.createImageData(223,223);
+      let seed=47;
+      for(let i=0;i<pixels.data.length;i+=4){
+        seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+        const v=seed>>>24;
+        pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;
+        pixels.data[i+3]=255;
       }
-      c.save();starMask(c,429);c.clip();
-      backdrop(c,d,-397,-405,794,797);c.restore();
+      pen.putImageData(pixels,0,0);grain=tile;
+    }
+    c.save();c.globalAlpha=amount;fill(c,c.createPattern(grain,'repeat'));c.restore();
+  }
+  // Keep one full-size effect and one small preview per style. Neither text
+  // edits nor paging should trigger another pixel pass over the same crop.
+  const effects=new Map();
+  function layer(width,height){
+    const cv=document.createElement('canvas');
+    cv.width=width;cv.height=height;
+    return cv;
+  }
+  function effect(c,d,key,paint){
+    const full=c.canvas.width>=W,slot=key+(full?'Full':'Preview');
+    const im=d.bg||d.poster,cache=effects.get(slot);
+    if(cache&&cache.im===im&&cache.crop===d.crop&&(im||cache.title===d.title))return cache;
+    const scale=full?1:.25;
+    const canvas=cache?.canvas||layer(W*scale,H*scale);
+    const p=canvas.getContext('2d',{willReadFrequently:true});
+    if(!p)return null;
+    p.save();p.scale(scale,scale);
+    let colors;
+    try{
+      colors=paint(p,d,scale);
+    }catch(error){
+      // Some browsers restrict canvas readback. Keep a legible fallback.
+      if(error.name!=='SecurityError'&&error.name!=='InvalidStateError')throw error;
+      colors=null;
+    }finally{p.restore()}
+    const result={im,crop:d.crop,title:d.title,canvas,colors};
+    effects.set(slot,result);
+    return result;
+  }
+
+  const {min,max,round,exp}=Math;
+  const clamp=(x,a=0,b=1)=>max(a,min(b,x));
+  const mix=(a,b,f)=>a*(1-f)+b*f;
+  const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+  function hueRGB(h,s,l){
+    const a=s*min(l,1-l);
+    return [0,8,4].map(n=>{
+        let k=(n+(h+720)/30)%12;
+        return round(255*(l-a*max(-1,min(k-3,9-k,1))));
     });
-    for(const [x,y,r] of [[174,326,48],[269,288,19],[902,799,47],[964,810,14],[182,799,24],[800,289,21]])sparkle(c,x,y,r,blue);
-    group(c,540,1120,-.035,()=>{
-      title(c,d.title,0,9,897,160,serif,butter,'italic 700','center',-.067);
-      title(c,d.title,0,0,897,160,serif,blue,'italic 700','center',-.067);
-    });
-    text(c,sub(d),540,1210,37,blue,863,'center',IN,'700',-.033);
-    starRow(c,d,540,1291,31,'center');
-    review(c,d,'starlet',540,'center',ink);
-    credit(c,d,92,1651,896,blue);
+  }
+  function rgb(v){return 'rgb('+v.join(',')+')'}
+  function luma(v){
+    const [r,g,b]=v.map(x=>x<10.32?x/3294.6:Math.pow((x/255+.055)/1.055,2.4));
+    return .2126*r+.7152*g+.0722*b
+  }
+  function inks(image){
+    const hist=new Float32Array(36);let lightness=0,count=0;
+    for(let i=0;i<image.length;i+=4*23){
+        const r=image[i]/255,g=image[i+1]/255,b=image[i+2]/255;
+        const hi=max(r,g,b),lo=min(r,g,b),spread=hi-lo;
+        lightness+=.30*r+.59*g+.11*b;count++;if(spread<.075)continue;
+        const h=hi===r?(g-b)/spread:hi===g?(b-r)/spread+2:(r-g)/spread+4;
+        const n=round(6*h+36)%36;
+        const w=spread**1.45*hi;
+        for(let j=-2;j<=2;j++)hist[(n+j+36)%36]+=w*(3-Math.abs(j))
+    }
+    const peak=max(...hist),h=peak?hist.indexOf(peak)*10:235;
+    // Bias ink toward the darker hue family and let the brighter dye carry the paper.
+    const paperHue=h>=162&&h<305?h-181+85*smooth((.34-lightness/count)/.16)-18*exp(-(((h-210)/28)**2)):h;
+    const inkHue=h>=162&&h<305?h: h>36&&h<162?h+154:h-28;
+    let paper=hueRGB(paperHue,.99,.565),ink=hueRGB(inkHue,.84,.325);
+    for(let k=0;k<24&&(luma(paper)+.05)/(luma(ink)+.05)<6.6;k++){
+        ink=hueRGB(inkHue,.84,.32-.007*k);
+        paper=hueRGB(paperHue,.98,.575+.008*k);
+    }
+    return {paper,ink,peak:h};
+  }
+
+  function printPlate(c,d,scale){
+    const sw=W*scale,sh=round(958*scale);
+    backdrop(c,d,0,0,W,958);
+    const b=c.getImageData(0,0,sw,sh),v=b.data;
+    const {ink,paper}=inks(v);
+    // Normalize the exposure using percentiles before screening the print.
+    const hist=new Uint32Array(256);
+    for(let i=0;i<v.length;i+=4){
+      const lum=round(.26*v[i]+.62*v[i+1]+.12*v[i+2]);
+      hist[lum]++;v[i]=lum;
+    }
+    function cut(f){
+      let n=sw*sh*f;
+      for(let j=0;j<256;j++){n-=hist[j];if(n<=0)return j}
+      return 255;
+    }
+    const lo=cut(.045),hi=max(lo+40,cut(.94));
+    const phase=new Float32Array(4096);
+    for(let i=0;i<phase.length;i++)phase[i]=Math.cos(Math.PI*2*i/4096);
+    let seed=3413;
+    const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296};
+    for(let y=0,i=0;y<sh;y++){
+      const t=smooth((y/scale-154)/151),u=smooth((sh-y)/scale/172);
+      for(let x=0;x<sw;x++,i+=4){
+        const key=clamp((v[i]-lo)/(hi-lo));
+        const light=(1-(1-key)*t)*u;
+        const mesh=phase[(x*620+y*284)&4095]+phase[(y*620-x*284)&4095];
+        const f=scale===1?.27*light+.73*clamp((light-.5+.246*mesh)*6+.5):light;
+        const speck=(random()-.5)*18;
+        for(let k=0;k<3;k++)v[i+k]=mix(ink[k],paper[k],f)+speck;
+      }
+    }
+    const dark=rgb(ink),light=rgb(paper);
+    fill(c,light,0,0,W,540);fill(c,dark,0,540,W,H-540);
+    c.putImageData(b,0,round(431*scale));
+    return {light,dark};
+  }
+
+  function printTitle(c,value,color){
+    const name=value.toUpperCase(),face='Oswald,"Arial Narrow",'+IN;
+    c.save();c.font='700 344px '+face;c.letterSpacing='-3px';c.fillStyle=color;
+    const m=c.measureText(name),width=m.actualBoundingBoxRight+m.actualBoundingBoxLeft;
+    const sx=min(1.6,946/width),sy=min(1.55,300/m.actualBoundingBoxAscent);
+    if(!width||!m.actualBoundingBoxAscent||sx<sy*.54){
+      c.restore();
+      title(c,name,540,542,946,286,face,color,'700','center',-.012);
+      return;
+    }
+    c.translate((W-width*sx)/2+m.actualBoundingBoxLeft*sx,551);
+    c.scale(sx,sy);c.fillText(name,0,0);c.restore();
+  }
+  X.acid=(c,d)=>{
+    const art=effect(c,d,'acid',printPlate);
+    const {light,dark}=art?.colors||{dark:'#311390',light:'#c4ff33'};
+    if(art?.colors)c.drawImage(art.canvas,0,0,W,H);
+    else{
+      fill(c,dark);fill(c,light,0,0,W,600);backdrop(c,d,0,600,W,700);
+    }
+    text(c,(d.dir||'').toUpperCase(),67,208,34,dark,720,'left',IN,'700',-.024);
+    text(c,d.year,1012,208,34,dark,180,'right',IN,'700',-.024);
+    printTitle(c,d.title,dark);
+    starRow(c,d,70,1390,31,'left');
+    review(c,d,'acid',68,'left',light);
+    credit(c,d,71,1684,938,light);
   };
 
-  // Art Deco proscenium with a gilded reveal and pleated burgundy velvet.
-  X.velvet=(c,d)=>{
-    const gold='#f6d694';
-    const foil=linear(c,75,250,990,1040,[[0,'#946034'],[.22,'#ffdfa0'],[.52,'#ba7945'],[.73,'#ffe2a1'],[1,'#a97638']]);
-    fill(c,'#300714');
-    for(let i=0;i<18;i++){
-      const x=i*62;
-      fill(c,linear(c,x,0,x+62,0,[[0,'#21050f'],[.17,'#390814'],[.56,'#681327'],[.85,'#41091b'],[1,'#21050f']]),x,0,62,H);
+  // Bend the still along the surface normal. Only the narrow band at the
+  // crest needs per-channel refraction. Deeper pixels use the blurred scene.
+  function glass(c,d,scale){
+    const w=W*scale,h=H*scale;
+    backdrop(c,d,0,0,W,1260);
+    c.save();c.translate(0,2520);c.scale(1,-1);
+    c.drawImage(c.canvas,0,0,w,1260*scale,0,0,W,1260);c.restore();
+    const soft=layer(96,170),p=soft.getContext('2d');
+    if(!p)return null;
+    smoothImages(p);p.drawImage(c.canvas,0,0,96,170);
+    const a=c.getImageData(0,0,w,h),pixels=a.data;
+    // Upscale the defocused reflection in the same buffer to limit memory on phones.
+    if('filter' in c){
+      c.save();c.filter='blur('+5*scale+'px)';
+      c.drawImage(soft,-10/scale,-12/scale,116/scale,194/scale);c.restore();
+      p.drawImage(c.canvas,0,0,96,170,0,0,96,170);
+    }else{
+      const small=layer(14,24),ctx=small.getContext('2d');
+      if(ctx){smoothImages(ctx);ctx.drawImage(soft,0,0,14,24);p.drawImage(small,0,0,96,170)}
     }
-    fill(c,linear(c,0,0,0,H,[[0,'#19010cc4'],[.28,'#3e091344'],[.56,'#2a050fec'],[1,'#13020b']]));
-    function arch(r){
-      c.beginPath();c.arc(540,613,r,Math.PI,Math.PI*2);
-      c.lineTo(540+r,1005);c.lineTo(540-r,1005);c.closePath();
-    }
-    for(const r of [377,391,420]){
-      arch(r);c.strokeStyle=foil;c.lineWidth=r===391?5:2;c.stroke();
-    }
-    c.save();arch(361);c.clip();backdrop(c,d,179,252,722,753);c.restore();
-    // The radial fluting follows the arch rather than stretching with the photo.
-    for(let i=0;i<=64;i++){
-      group(c,540,613,Math.PI*i/64,()=>fill(c,foil,-419,-1,i%4===0?26:13,2));
-    }
-    for(const side of [-1,1]){
-      for(let j=0;j<5;j++){
-        const x=540+side*(391+13*j);
-        fill(c,foil,x,983-(j+1)*59,2,(j+1)*59+22);
+    smoothImages(c);c.drawImage(soft,0,0,W,H);
+    const frost=c.getImageData(0,0,w,h).data;
+    const edge=x=>1015+81*Math.sin(.0052*x-.86)+20*Math.sin(.009*x+.45);
+    const spot=(z,r)=>exp(-z*z/(r*r));
+    const tint=[15,12,31];
+    // Copy the sharp part around the wave only. The rest is shaded in place.
+    const start=640*scale,sharp=pixels.slice(4*w*start,4*w*1280*scale);
+    for(let x=0;x<w;x++){
+      const u=x/scale,wave=edge(u),s=(edge(u+1)-edge(u-1))*.5;
+      const spec=.61+.39*Math.cos(.005*u+.2)**4,normal=1/Math.sqrt(1+s*s);
+      for(let y=0;y<h;y++){
+        const i=4*(x+y*w),z=(y/scale-wave)*normal;
+        if(z<0){
+          const shade=1-.29*smooth(1-y/scale/400)-(z<-90?0:.15*spot(z,27));
+          for(let j=0;j<3;j++)pixels[i+j]*=shade;
+        }else if(z>100){
+          const transmission=.61-.36*smooth(z/400);
+          for(let j=0;j<3;j++)pixels[i+j]=frost[i+j]*transmission+tint[j];
+        }else{
+          const drift=164*exp(-z/38)-35*spot(z-68,45);
+          const focus=smooth((z-13)/86),depth=.39+.36*smooth(z/400);
+          const gleam=spot(z-2,2.1)*.89+spot(z-6,6)*.21+spot(z-20,6)*.34*spec+
+            spot(z-43,16)*.17+spot(z-54,1.45)*.29*spec;
+          const shade=.49*spot(z-12,5)+.24*spot(z-30,8);
+          for(let j=0;j<3;j++){
+            const delta=drift*scale*(1+.035*(j-1));
+            const px=clamp(round(x+s*delta),0,w-1),py=clamp(round(y-delta),start,1280*scale-1);
+            const k=4*(px+w*py)+j;
+            const val=mix(sharp[k-4*w*start],frost[k],focus)*(1-depth*smooth(z/96)-shade)+tint[j]*smooth(z/100);
+            pixels[i+j]=mix(val,255,gleam*spec);
+          }
+        }
       }
     }
-    fill(c,foil,87,1003,906,4);
-    fill(c,foil,126,1016,828,2);
-    title(c,d.title.toUpperCase(),540,1165,770,108,serif,gold,'400','center',.035);
-    text(c,sub(d),540,1234,39,ivory,847,'center',serif,'italic 400',.007);
-    starRow(c,d,540,1315,26,'center');
-    review(c,d,'velvet',540,'center',ivory);
-    for(const x of [240,584])fill(c,foil,x,1579,256,1.6);
-    sparkle(c,540,1580,21,gold);
-    credit(c,d,105,1663,870,'#e5c7ae');
+    c.putImageData(a,0,0);
+    return true;
+  }
+  X.lucent=(c,d)=>{
+    const art=effect(c,d,'lucent',glass),white='#fffdf9';
+    if(art?.colors)c.drawImage(art.canvas,0,0,W,H);
+    else{fill(c,'#17152b');backdrop(c,d,0,0,W,1080)}
+    title(c,d.title,540,1284,900,176,'"Cormorant Garamond",'+serif,white,'400','center',-.034);
+    text(c,[d.dir,d.year].filter(Boolean).join('   ·   '),540,1357,36,'#fffcfae8',870,'center',IN,'400',-.008);
+    starRow(c,d,540,1450,29,'center');
+    review(c,d,'lucent',540,'center',white);
+    credit(c,d,99,1705,882,'#ffffffdd');
+  };
+
+  // Diffraction bands fan out from a point behind the clear case.
+  function spectrum(c,tone){
+    const x=450,y=664;
+    fill(c,tone);
+    const sheen=typeof c.createConicGradient==='function'
+      ?c.createConicGradient(0,x,y):c.createLinearGradient(0,0,W,H);
+    const stops=[[0,'#8293b8'],[.028,'#dbdcf7'],[.047,'#f9fcff'],[.083,'#bac3dc'],
+      [.126,'#eff8ff'],[.135,'#9af5ff'],[.149,'#a4aaff'],[.164,'#eeaafc'],
+      [.181,'#ffbbba'],[.195,'#ffe6b0'],[.204,'#ebffe1'],[.214,'#f9ffff'],
+      [.265,'#a7b2d5'],[.293,'#f9fcff'],[.307,'#b6c9e8'],[.34,'#8895c3'],
+      [.389,'#ecf4ff'],[.44,'#fbffff'],[.445,'#baccf3'],[.5,'#8293b8']];
+    for(const offset of [0,.5]){
+      for(const [at,color] of stops)sheen.addColorStop(offset+at,color);
+    }
+    c.save();c.globalAlpha=.75;fill(c,sheen);c.restore();
+    const light=c.createRadialGradient(x,y,300,x,y,1260);
+    light.addColorStop(0,'#ffffff00');light.addColorStop(.4,'#ffffff0a');
+    light.addColorStop(.66,'#f0f6ff7d');light.addColorStop(1,'#fcfcff12');
+    fill(c,light);
+    for(let r=416;r<1390;r+=9)circle(c,x,y,r,'#f5ffff47',1);
+    filmGrain(c,.04);
+  }
+
+  // Clear jewel box with a ribbed hinge, polished bevels and a folded sleeve.
+  X.jewel=(c,d)=>{
+    const tone=/^#[0-9a-f]{6}$/i.test(accent)?accent:'#b9cce1';
+    const navy='#111932';
+    spectrum(c,tone);
+    group(c,535,703,-.108,()=>{
+      const plastic=linear(c,-432,-371,426,362,[[0,'#fafcff'],[.17,'#647080'],[.35,'#f7fcff'],
+        [.63,'#93a1b1'],[.81,'#ffffff'],[1,'#758294']]);
+      const glint=linear(c,-430,0,430,0,[[0,'#576273'],[.13,'#ffffff'],[.58,'#8390a1'],[.9,'#ffffff'],[1,'#606674']]);
+      c.save();shadow(c,67,65,.38);rounded(c,-426,-375,852,760,12,'#142037');c.restore();
+      c.save();shadow(c,19,14,.42);rounded(c,-431,-378,862,766,10,'#455367');c.restore();
+      rounded(c,-431,-380,862,771,10,plastic);
+      rounded(c,-429,-376,858,761,8,'#526071');
+      rounded(c,-431,-389,862,770,10,glint);
+      rounded(c,-427,-385,854,762,9,'#677483');
+      rounded(c,-425,-382,850,756,8,plastic);
+      // Fine moulded ridges run along the hinge and both lips.
+      rounded(c,-419,-375,67,743,5,'#293448');
+      for(let i=0;i<12;i++){
+        fill(c,'#d8e5f3',-416+i*5,-372,2,735);
+        fill(c,'#8697a9',-414+i*5,-372,1,735);
+      }
+      for(const y of [-375,352]){
+        fill(c,'#506076',-342,y,760,16);
+        for(let i=0;i<151;i++)fill(c,'#e9f5ffbc',-340+i*5,y+1,2,14);
+        fill(c,glint,-342,y+6,760,3);
+      }
+      for(const y of [-364,312]){
+        rounded(c,-418,y,59,44,5,plastic);
+        rounded(c,-414,y+4,51,36,4,'#293349b3');
+        fill(c,'#fff9',-413,y+7,49,3);
+      }
+      fill(c,'#162030',-351,-357,770,709);
+      backdrop(c,d,-343,-352,754,699);
+      fill(c,linear(c,0,-352,0,347,[[0,'#070815dc'],[.21,'#09092585'],[.38,'#0d102a0a'],[.58,'#090b1900'],[1,'#030618dc']]),-343,-352,754,699);
+      c.save();shadow(c,14,3,.6);
+      title(c,d.title,29,-187,646,136,serif,'#fff7e3','italic 400','center',-.054);
+      c.restore();
+      text(c,d.dir,-304,302,30,'#fffdf8',521,'left',IN,'500',-.022);
+      text(c,d.year,374,302,28,'#fffdf8',130,'right',MO,'400',.012);
+      for(const y of [-350,327]){
+        for(const x of [-300,310]){
+          rounded(c,x,y,63,17,7,'#02091d55');
+          rounded(c,x+2,y,59,14,6,'#cad7ee55');
+          fill(c,'#faffffb0',x+8,y+3,47,2);
+        }
+      }
+      fill(c,linear(c,-391,-395,374,355,[[0,'#ffffff57'],[.308,'#ffffff12'],[.316,'#ffffff00'],
+        [.68,'#ffffff00'],[.74,'#ffffff0c'],[1,'#ffffff38']]),-350,-380,770,751);
+      fill(c,'#ffffffcd',-350,-379,4,748);
+      fill(c,'#ffffff99',415,-378,4,751);
+      fill(c,glint,-423,-385,846,4);
+    });
+    starRow(c,d,540,1276,33,'center');
+    review(c,d,'jewel',540,'center',navy);
+    credit(c,d,105,1658,870,navy);
   };
 
   X.silver=(c,d)=>{

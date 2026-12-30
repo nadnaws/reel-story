@@ -1,3 +1,7 @@
+@font-face{font-family:"Oswald";font-weight:700;font-display:swap;src:url("assets/oswald-700.woff2") format("woff2")}
+@font-face{font-family:"Cormorant Garamond";font-weight:400;font-display:swap;src:url("assets/cormorant-garamond-400.woff2") format("woff2")}
+@font-face{font-family:"DM Sans";font-weight:400;font-display:swap;src:url("assets/dm-sans-400.woff2") format("woff2")}
+@font-face{font-family:"DM Sans";font-weight:700;font-display:swap;src:url("assets/dm-sans-700.woff2") format("woff2")}
 :root{color-scheme:dark;--bg:#161618;--line:#303033;--sub:#aaa9b1;--warm:#ff7948;--pad:clamp(22px,2.6vw,42px);--top:74px;--gap:25px;--panel:clamp(440px,40vw,570px);
  --ease:cubic-bezier(.2,.75,.25,1);
  --glass:#29292e;

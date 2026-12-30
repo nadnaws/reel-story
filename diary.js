@@ -12,11 +12,11 @@
     ['Make it yours', 'Drag the poster, pinch to resize or swipe the background. Then tap Share story.']
   ];
   // Increment only for a feature announcement, independently of deployments.
-  const edition=4;
+  const edition=5;
   const highlights=[
-    ['Light and color', 'Try Prism’s fluted glass, Palette’s colors sampled from your frame, or Ripple’s reflection.'],
-    ['Retro frames', 'Put your film on a vintage TV with Replay or inside a colorful star with Starlet.'],
-    ['Classic cinema', 'Choose Velvet’s gilded theater arch or Silver’s black-and-white still.']
+    ['Acid', 'Turn a still into a two-color print. Change the artwork to try a new palette.'],
+    ['Lucent', 'See your scene bend along a curved glass edge above your review.'],
+    ['Jewel', 'Make a collectible CD cover and choose the tint of its reflective background.']
   ];
   const seenKey=demo?'premiere.preview.features':'premiere.features';
   const spot=$('spotlight');

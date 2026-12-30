@@ -1,9 +1,13 @@
 // Cache only public app files. Never intercept diaries, imported artwork or API responses.
-const cacheName='premiere-shell-v1';
+const cacheName='premiere-shell-v2';
 const shell=new Set([
   '/', '/studio.css', '/install.js', '/studio.js', '/templates.js', '/diary.js',
   '/manifest.webmanifest', '/assets/mark.svg', '/assets/apple-touch-icon.png',
   '/assets/premiere-192.png', '/assets/premiere-512.png', '/assets/premiere-maskable.png',
+  '/assets/oswald-700.woff2',
+  '/assets/cormorant-garamond-400.woff2',
+  '/assets/dm-sans-400.woff2',
+  '/assets/dm-sans-700.woff2',
   '/assets/still.jpg', '/assets/poster.jpg'
 ]);
 self.addEventListener('install',event=>{
