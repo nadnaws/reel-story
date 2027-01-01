@@ -150,6 +150,15 @@
       film.classList.add('playing');
     }).catch(()=>{if(activeIntro)stopFilm()});
   }
+  let logoFlight;
+  function finishArrival(){
+    logoFlight?.cancel();
+    logoFlight=null;
+    shell.classList.remove('arriving');
+  }
+  shell.addEventListener('animationend',event=>{
+    if(event.animationName==='introDissolve')finishArrival();
+  });
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
@@ -169,9 +178,13 @@
       const dx=from.left+from.width/2-to.left-to.width/2;
       const dy=from.top+from.height/2-to.top-to.height/2;
       const transform='translate('+dx+'px,'+dy+'px) scale('+from.width/to.width+')';
-      reveal(brand,{opacity:1,transform},420);
+      // Carry the last frame's glow into the header as the diary comes into focus.
+      shell.classList.add('arriving');
+      logoFlight=brand.animate([
+        {transform,color:'#fff2df',textShadow:'-.04em 0 .09em #ff692d99,.04em 0 .09em #80daff66'},
+        {transform:'none',color:'inherit',textShadow:'none'}
+      ],{duration:610,easing:'cubic-bezier(.42,0,.18,1)'});
     }
-    reveal($('welcomeContent'),{opacity:0,transform:'translateY(12px)'},285,185);
   }
   function startIntro(intro){
     if(reducedMotion.matches||activeIntro)return;
@@ -197,7 +210,7 @@
     else if(!spot.hidden){event.preventDefault();dismissSpot()}
   };
   reducedMotion.addEventListener?.('change',event=>{
-    if(event.matches){finishIntro();finishExit()}
+    if(event.matches){finishIntro();finishArrival();finishExit()}
   });
   function finishExit(){
     if(!exitAnimation)return;
@@ -209,6 +222,7 @@
     list.replaceChildren();
   }
   function enterEditor(){
+    finishArrival();
     // Close synchronously so Other movie can focus the URL field on iOS.
     dialog.close();
     if(reducedMotion.matches||!dialog.animate)return;
@@ -240,6 +254,7 @@
     pending?.abort();pending=null;busy(false);
   }
   function screen(picking){
+    if(!picking)finishArrival();
     dialog.classList.toggle('picking',picking);
     $('usernameForm').hidden=picking;
     $('diaryTools').hidden=list.hidden=!picking;
@@ -256,7 +271,7 @@
     if(dialog.open&&!shell.hidden)$('welcomeTitle').focus({preventScroll:true});
   }
   function open(launch=false,guideNeeded=false){
-    finishExit();
+    finishExit();finishArrival();
     setMenu(false);
     // Select the initial surface before showModal can focus or paint the picker.
     shell.hidden=true;
@@ -404,7 +419,7 @@
   };
   dialog.onclose=()=>{
     if(dialog.open)return;
-    cancel();finishIntro();
+    cancel();finishIntro();finishArrival();
     if(!exitAnimation)list.replaceChildren();
   };
   $('recentBtn').onclick=()=>open();

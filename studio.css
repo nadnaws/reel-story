@@ -606,11 +606,12 @@ body:has(#welcome[open]){overflow:hidden}
  width:min(100%,520px);padding-inline:var(--gutter);
  padding-block:calc(2 * var(--space) + env(safe-area-inset-top,0px)) calc(2 * var(--space) + env(safe-area-inset-bottom,0px))
 }
-#welcome.picking .wordmark{
- flex:none;gap:5px;font-size:clamp(17px,calc(12px + var(--usable) / 100),19px);
+#welcome.picking #welcomeBrand{
+ flex:none;gap:.3em;font:700 clamp(17px,calc(12px + var(--usable) / 100),19px)/1.4 "Fold Inter",sans-serif;
+ letter-spacing:-.047em;
  margin-bottom:calc(1.75 * var(--space))
 }
-#welcome.picking .wordmark img{width:1.36em}
+#welcome.picking #welcomeBrand img{width:1.22em}
 #welcome.picking .welcomeContent{flex:none;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 #welcome.picking #welcomeTitle{font-size:clamp(26px,min(8.4vw,calc(var(--usable) / 18)),40px);letter-spacing:-.04em}
 #diaryTools{display:flex;align-items:center;justify-content:space-between;margin:calc(1.5 * var(--space)) 0 calc(.75 * var(--space))}
@@ -668,9 +669,12 @@ body:has(#welcome[open]){overflow:hidden}
  background:#050608;overflow:hidden;touch-action:manipulation;user-select:none
 }
 #ident{
- position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;
+ display:grid;place-items:center
+}
+#ident,.welcomeShell.arriving::before{
+ position:absolute;inset:0;pointer-events:none;
  background:radial-gradient(ellipse 46% 42% at 38% 38%,#61221142,transparent),
-  radial-gradient(ellipse 48% 47% at 66% 65%,#131c3070,transparent)
+  radial-gradient(ellipse 48% 47% at 66% 65%,#131c3070,transparent),#050608
 }
 /* Keep the wordmark opaque. Blend the portrait footage into the full
    viewport without exposing a straight edge on either side of the logo. */
@@ -707,11 +711,31 @@ body:has(#welcome[open]){overflow:hidden}
  0%,29%{opacity:0;filter:blur(.2em)}
  66%,100%{opacity:1;filter:blur(0)}
 }
+@keyframes resolveFilm{to{opacity:0}}
+@keyframes introDissolve{
+ 0%{opacity:1}
+ 80%,100%{opacity:0}
+}
+@keyframes settleMark{from{filter:drop-shadow(0 0 .19em #ff713eaa)}}
+@keyframes diaryRise{from{opacity:0;transform:translateY(10px);pointer-events:none}}
 @media(prefers-reduced-motion:no-preference){
  .watch{animation:lift .22s var(--ease)}
  #openingBrand{animation:focusLogo var(--intro-time) ease both}
  #opening #openingBrand img{animation:focusMark var(--intro-time) ease-in-out both}
  #opening #openingBrand span{animation:focusName var(--intro-time) ease both}
+ /* Dissolve to the matching live logo during the clip's last few frames. */
+ #openingFilm.playing{animation:resolveFilm 160ms ease-in-out calc(var(--intro-time) - 170ms) forwards}
+ .welcomeShell.arriving{isolation:isolate}
+ .welcomeShell.arriving::before{
+  content:"";z-index:-1;animation:introDissolve 820ms ease-in-out both
+ }
+ .arriving #welcomeBrand{position:relative;z-index:1;pointer-events:none}
+ .arriving #welcomeBrand img{animation:settleMark 480ms ease-out}
+ /* Animate the sections themselves, including in the two-column landscape layout. */
+ .arriving .welcomeContent > *{animation:diaryRise 330ms var(--ease) 480ms backwards}
+ .arriving #welcomeTitle{animation-delay:385ms}
+ .arriving #diaryTools{animation-delay:415ms}
+ .arriving #watchList,.arriving #diaryStatus{animation-delay:445ms}
 }
 
 /* Installation is optional and stays outside the story actions. */
