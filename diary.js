@@ -124,33 +124,11 @@
     swipe=null;
     if(Math.abs(dx)>Math.max(36,Math.abs(dy)*1.4))moveSlide(dx<0?1:-1);
   };
-  // Run the CSS logo from the first frame. A clip only takes over if it
-  // starts promptly, so offline launches and blocked autoplay stay on time.
-  const film=$('openingFilm');
-  function stopFilm(){
-    film.onwaiting=film.onerror=null;
-    film.classList.remove('playing');
-    film.pause();
-    film.removeAttribute('src');
-    film.load();
-  }
-  function playFilm(first){
-    if(navigator.connection?.saveData||!film.canPlayType('video/mp4'))return;
-    const started=Date.now();
-    film.muted=true;
-    film.src=first?'assets/intro-first.mp4':'assets/intro-returning.mp4';
-    film.onerror=stopFilm;
-    film.play().then(()=>{
-      if(!activeIntro)return;
-      if(Date.now()-started>350)return stopFilm();
-      film.onwaiting=stopFilm;
-      film.classList.add('playing');
-    }).catch(()=>{if(activeIntro)stopFilm()});
-  }
+  let stopLights;
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
-    if(film.hasAttribute('src'))stopFilm();
+    stopLights?.();stopLights=null;
     const move=animate&&dialog.open&&!reducedMotion.matches;
     const from=move&&$('openingBrand').getBoundingClientRect();
     activeIntro.hidden=true;activeIntro=null;shell.hidden=false;
@@ -178,7 +156,9 @@
     shell.hidden=true;intro.hidden=false;
     intro.focus({preventScroll:true});
     introTimer=setTimeout(()=>finishIntro(true),duration);
-    playFilm(intro===opening);
+    if(typeof playOpening==='function'){
+      stopLights=playOpening($('openingLights'),intro===opening,duration);
+    }
   }
   opening.onclick=returnIntro.onclick=()=>finishIntro();
   dialog.oncancel=event=>{
