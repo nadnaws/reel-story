@@ -1,5 +1,5 @@
 // Cache only public app files. Never intercept diaries, imported artwork or API responses.
-const cacheName='premiere-shell-v3';
+const cacheName='premiere-shell-v4';
 const shell=new Set([
   '/', '/studio.css', '/install.js', '/studio.js', '/templates.js', '/diary.js',
   '/manifest.webmanifest', '/assets/mark.svg', '/assets/apple-touch-icon.png',

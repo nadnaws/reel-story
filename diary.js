@@ -124,17 +124,39 @@
     swipe=null;
     if(Math.abs(dx)>Math.max(36,Math.abs(dy)*1.4))moveSlide(dx<0?1:-1);
   };
+  // Run the CSS logo from the first frame. A clip only takes over if it
+  // starts promptly, so offline launches and blocked autoplay stay on time.
+  const film=$('openingFilm');
+  function stopFilm(){
+    film.onwaiting=film.onerror=null;
+    film.classList.remove('playing');
+    film.pause();
+    film.removeAttribute('src');
+    film.load();
+  }
+  function playFilm(first){
+    if(navigator.connection?.saveData||!film.canPlayType('video/mp4'))return;
+    const started=Date.now();
+    film.muted=true;
+    film.src=first?'assets/intro-first.mp4':'assets/intro-returning.mp4';
+    film.onerror=stopFilm;
+    film.play().then(()=>{
+      if(!activeIntro)return;
+      if(Date.now()-started>350)return stopFilm();
+      film.onwaiting=stopFilm;
+      film.classList.add('playing');
+    }).catch(()=>{if(activeIntro)stopFilm()});
+  }
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
-    const first=activeIntro===opening;
-    const move=!first&&animate&&dialog.open&&!reducedMotion.matches;
+    if(film.hasAttribute('src'))stopFilm();
+    const move=animate&&dialog.open&&!reducedMotion.matches;
     const from=move&&$('openingBrand').getBoundingClientRect();
     activeIntro.hidden=true;activeIntro=null;shell.hidden=false;
     if(!dialog.open)return;
     if(newsPending)return showSpot(true);
     $('welcomeTitle').focus({preventScroll:true});
-    if(first)reveal(shell,{opacity:0,transform:'translateY(6px)'},250);
     if(!move)return;
 
     // Use the actual header position, including the safe area and short screens.
@@ -145,20 +167,18 @@
       const transform='translate('+dx+'px,'+dy+'px) scale('+from.width/to.width+')';
       reveal(brand,{opacity:1,transform},420);
     }
-    reveal($('welcomeContent'),{opacity:0,transform:'translateY(12px)'},370);
+    reveal($('welcomeContent'),{opacity:0,transform:'translateY(12px)'},285,185);
   }
   function startIntro(intro){
     if(reducedMotion.matches||!dialog.open)return;
-    const duration=intro===opening?1450:1350;
-    if(intro===returnIntro){
-      $('openingUser').textContent='@'+diaryUsername;
-      intro.setAttribute('aria-label','Welcome back, @'+diaryUsername+'. Skip Premiere intro');
-      intro.style.setProperty('--intro-time',duration+'ms');
-    }
+    const duration=intro===opening?2870:2230;
+    intro.style.setProperty('--intro-time',duration+'ms');
+    intro.append($('ident'));
     activeIntro=intro;
     shell.hidden=true;intro.hidden=false;
     intro.focus({preventScroll:true});
     introTimer=setTimeout(()=>finishIntro(true),duration);
+    playFilm(intro===opening);
   }
   opening.onclick=returnIntro.onclick=()=>finishIntro();
   dialog.oncancel=event=>{

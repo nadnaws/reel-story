@@ -18,11 +18,11 @@ const scrollPane=document.querySelector('.scroll');
 const canvas=$('out');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const transitions=new WeakMap();
-function reveal(el,from,duration=190){
+function reveal(el,from,duration=190,delay=0){
   transitions.get(el)?.cancel();
   if(reducedMotion.matches||!el.animate)return;
   transitions.set(el,el.animate([from,{opacity:1,transform:'none'}],
-    {duration,easing:'cubic-bezier(.2,.75,.25,1)'}));
+    {duration,delay,fill:'backwards',easing:'cubic-bezier(.2,.75,.25,1)'}));
 }
 const recent=[],future=[],cache=new Map();
 let diaryUsername='';

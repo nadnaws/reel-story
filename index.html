@@ -161,18 +161,13 @@
   </section>
 </main>
 <dialog id="welcome" aria-labelledby="welcomeTitle">
-  <button id="opening" type="button" aria-label="Skip Premiere intro" hidden>
-    <span><img src="assets/mark.svg" alt="">Premiere</span>
-  </button>
-  <button id="returnIntro" type="button" aria-label="Skip welcome back intro" hidden>
-    <span id="openingBrand" aria-hidden="true">
-      <svg viewBox="0 0 40 36" focusable="false">
-        <path d="M1 31 11 5h7L8 31z"/><path d="M11 31 21 5h7L18 31z"/><path d="M21 31 31 5h7L28 31z"/>
-      </svg>
-      <span>Premiere</span>
+  <button class="studioIntro" id="opening" type="button" aria-label="Skip Premiere intro" hidden>
+    <span id="ident" aria-hidden="true">
+      <span id="openingBrand"><img src="assets/mark.svg" alt=""><span>Premiere</span></span>
+      <video id="openingFilm" muted playsinline preload="none" disablepictureinpicture></video>
     </span>
-    <span class="salutation" aria-hidden="true"><span>Welcome back,</span> <b id="openingUser"></b></span>
   </button>
+  <button class="studioIntro" id="returnIntro" type="button" aria-label="Skip Premiere intro" hidden></button>
   <section id="spotlight" hidden>
     <div class="spotHead">
       <div class="wordmark"><img src="assets/mark.svg" alt="">Premiere</div>

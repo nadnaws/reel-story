@@ -553,7 +553,7 @@ body:has(#welcome[open]){overflow:hidden}
 }
 /* The intro tap target covers the viewport. Show focus on its logo instead. */
 #opening:focus-visible,#returnIntro:focus-visible{outline:none}
-#opening:focus-visible img,#returnIntro:focus-visible svg{filter:drop-shadow(0 0 9px #ff955c99)}
+.studioIntro:focus-visible #openingBrand span{text-shadow:0 0 .35em #ff955c99}
 .welcomeShell{
  min-height:100%;width:min(100%,460px);margin:auto;display:flex;flex-direction:column;justify-content:center;
  padding:calc(32px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))
@@ -653,84 +653,52 @@ body:has(#welcome[open]){overflow:hidden}
  .watch:hover,#skipWelcome:hover,#diaryTools button:hover,#recentBtn:hover{background-color:#ffffff0d}
  .continue:hover{background-color:#ff9167}
 }
-#opening{
- width:100%;height:100%;flex-direction:column;border-radius:0;
- background:radial-gradient(ellipse closest-side at 50% 46%,#ff723518,transparent 85%)
+/* Match the size of the logo in the portrait clips, including on tall
+   phones. The live wordmark also anchors the flight into the diary. */
+.studioIntro{
+ position:absolute;inset:0;width:100%;height:100%;border-radius:0;
+ background:#050608;overflow:hidden;touch-action:manipulation;user-select:none
 }
-#opening span{display:grid;justify-items:center;gap:14px;font-size:clamp(34px,10vw,48px);font-weight:720;letter-spacing:-.05em}
-#opening img{width:1.8em;filter:drop-shadow(0 5px 20px #ff713e38)}
-@keyframes premiere{
- 0%{opacity:0;transform:translateY(8px) scale(.95)}
- 32%,76%{opacity:1;transform:none}
- 100%{opacity:0;transform:translateY(-5px) scale(1.02)}
+#ident{
+ position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;
+ background:radial-gradient(ellipse 60% 38% at 26% 42%,#61221166,transparent),
+  radial-gradient(ellipse 70% 55% at 85% 70%,#131c30aa,transparent)
+}
+#openingFilm{
+ position:absolute;inset:0;margin:auto;width:56.25vh;height:100%;object-fit:cover;
+ opacity:0;transition:opacity .12s linear;pointer-events:none;
+ mask-image:linear-gradient(90deg,transparent,#000 8% 92%,transparent)
+}
+@media(orientation:portrait){
+ #openingFilm{width:100%;height:min(100%,202vw);mask-image:linear-gradient(transparent,#000 8% 92%,transparent)}
+ #ident #openingBrand{font-size:clamp(10.6vw,6vh,12vw)}
+}
+#openingFilm.playing{opacity:1}
+#openingBrand{
+ display:flex;align-items:center;gap:.30em;white-space:nowrap;
+ font:700 min(12vw,6vh)/1 "Fold Inter",sans-serif;
+ color:#fff2df;letter-spacing:-.047em;text-shadow:-.04em 0 .09em #ff692d99,.04em 0 .09em #80daff66
+}
+#openingBrand img{width:1.22em;filter:drop-shadow(0 0 .19em #ff713eaa)}
+@keyframes focusLogo{
+ 0%{opacity:0;transform:scale(1.23);filter:blur(.16em)}
+ 22%{opacity:1}70%,100%{opacity:1;transform:none;filter:blur(.009em)}
+}
+@keyframes focusMark{
+ 0%{transform:translateX(180%) scale(2.2)}
+ 15%{transform:translateX(180%) scale(1.8)}
+ 53%,100%{transform:none}
+}
+@keyframes focusName{
+ 0%,29%{opacity:0;filter:blur(.2em)}
+ 66%,100%{opacity:1;filter:blur(0)}
 }
 @media(prefers-reduced-motion:no-preference){
  #welcome[open]{animation:appear .18s ease-out}
- #opening span{animation:premiere 1.45s ease-in-out both}
- #opening img{animation:lift .52s var(--ease) both}
  .watch{animation:lift .22s var(--ease)}
-}
-
-/* The three cuts of the Premiere mark come together, then travel to the header. */
-#returnIntro{
- position:relative;isolation:isolate;display:flex;width:100%;height:100%;overflow:hidden;
- border-radius:0
-}
-#returnIntro::before,#returnIntro::after{
- content:"";position:absolute;pointer-events:none;z-index:-1
-}
-#returnIntro::before{
- inset:-12% -40%;transform:skewX(-21deg);
- background:linear-gradient(90deg,transparent 29%,#ff743419 40%,transparent 40%,#ff844e18 53%,transparent 53%,#ff764017 66%,transparent 66%);
- -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);
- mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)
-}
-#returnIntro::after{
- inset:0;background:radial-gradient(ellipse 55% 30% at 45% 50%,#ff723325,transparent)
-}
-#openingBrand{display:flex;align-items:center;gap:.27em;font-weight:720;letter-spacing:-.045em;font-size:clamp(30px,10vw,54px);transform-origin:.69em 50%}
-#openingBrand svg{width:1.38em;height:1.242em;overflow:visible;stroke:none;fill:#ff713e}
-#openingBrand path{--delay:0}
-#openingBrand path:nth-child(2){--delay:.045}
-#openingBrand path:nth-child(3){--delay:.09}
-.salutation{
- position:absolute;top:calc(50% + clamp(32px,10vw,52px));width:88%;
- display:flex;justify-content:center;align-items:baseline;gap:.26em;white-space:nowrap;
- font:400 clamp(16px,4.6vw,21px)/1.4 ui-rounded,"SF Pro Rounded","Avenir Next",system-ui,sans-serif;
- letter-spacing:-.025em;color:#e4d6cd
-}
-#openingUser{font-weight:600;color:#ffab83;text-overflow:ellipsis;overflow:hidden}
-@keyframes strike{
- from{opacity:0;transform:translate(14px,-36.4px);fill:#ffdfb5}
- 60%{opacity:1;fill:#ff9b60}
- to{opacity:1;transform:none;fill:#ff713e}
-}
-@keyframes alignMark{
- 0%,19%{transform:translateX(calc(50% - .69em)) scale(1.42)}
- 44%,100%{transform:none}
-}
-@keyframes revealName{
- 0%,22%{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-.18em)}
- 45%,100%{opacity:1;clip-path:inset(0 -4% 0 0);transform:none}
-}
-@keyframes greet{
- 0%,29%{opacity:0;transform:translateY(8px)}
- 46%,85%{opacity:1;transform:none}
- 100%{opacity:0;transform:translateY(-4px)}
-}
-@keyframes glow{0%,100%{opacity:0}42%,68%{opacity:1}}
-@keyframes lightPass{
- 0%{opacity:0;transform:translateX(-14%) skewX(-21deg)}
- 46%{opacity:1}
- 100%{opacity:0;transform:translateX(14%) skewX(-21deg)}
-}
-@media(prefers-reduced-motion:no-preference){
- #returnIntro::after{animation:glow var(--intro-time) ease both}
- #returnIntro::before{animation:lightPass var(--intro-time) ease-in-out both}
- #openingBrand{animation:alignMark var(--intro-time) cubic-bezier(.55,0,.16,1) both}
- #openingBrand path{animation:strike calc(var(--intro-time) * .19) calc(var(--intro-time) * var(--delay)) var(--ease) both}
- #openingBrand span{animation:revealName var(--intro-time) var(--ease) both}
- .salutation{animation:greet var(--intro-time) ease both}
+ #openingBrand{animation:focusLogo var(--intro-time) ease both}
+ #opening #openingBrand img{animation:focusMark var(--intro-time) ease-in-out both}
+ #opening #openingBrand span{animation:focusName var(--intro-time) ease both}
 }
 
 /* Installation is optional and stays outside the story actions. */
