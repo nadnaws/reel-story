@@ -19,7 +19,7 @@
 <script src="studio.js" defer></script>
 <script src="diary.js" defer></script>
 </head>
-<body>
+<body class="launching">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <symbol id="undoIcon" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M3 9h11a6 6 0 1 1 0 12h-3"/></symbol>
 <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></symbol>
@@ -196,7 +196,7 @@
       <button id="spotNext" type="button" class="continue"><span id="spotLabel"></span><svg><use href="#nextIcon"/></svg></button>
     </div>
   </section>
-  <div id="welcomeShell" class="welcomeShell">
+  <div id="welcomeShell" class="welcomeShell" hidden>
     <div class="wordmark" id="welcomeBrand"><img src="assets/mark.svg" alt="">Premiere</div>
     <div class="welcomeContent" id="welcomeContent">
       <h2 id="welcomeTitle" tabindex="-1" autofocus>Welcome<span>.</span></h2>

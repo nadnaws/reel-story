@@ -128,7 +128,7 @@
   // starts promptly, so offline launches and blocked autoplay stay on time.
   const film=$('openingFilm');
   function stopFilm(){
-    film.onwaiting=film.onerror=null;
+    film.onended=film.onwaiting=film.onerror=null;
     film.classList.remove('playing');
     film.pause();
     film.removeAttribute('src');
@@ -143,6 +143,9 @@
     film.play().then(()=>{
       if(!activeIntro)return;
       if(Date.now()-started>350)return stopFilm();
+      // Once playback starts, wait for the actual last frame. The original
+      // timer still bounds a stalled or interrupted clip.
+      film.onended=()=>finishIntro(true);
       film.onwaiting=stopFilm;
       film.classList.add('playing');
     }).catch(()=>{if(activeIntro)stopFilm()});
@@ -150,12 +153,13 @@
   function finishIntro(animate=false){
     if(!activeIntro)return;
     clearTimeout(introTimer);
-    if(film.hasAttribute('src'))stopFilm();
     const move=animate&&dialog.open&&!reducedMotion.matches;
     const from=move&&$('openingBrand').getBoundingClientRect();
-    activeIntro.hidden=true;activeIntro=null;shell.hidden=false;
+    activeIntro.hidden=true;activeIntro=null;
+    if(film.hasAttribute('src'))stopFilm();
     if(!dialog.open)return;
     if(newsPending)return showSpot(true);
+    shell.hidden=false;
     $('welcomeTitle').focus({preventScroll:true});
     if(!move)return;
 
@@ -170,14 +174,21 @@
     reveal($('welcomeContent'),{opacity:0,transform:'translateY(12px)'},285,185);
   }
   function startIntro(intro){
-    if(reducedMotion.matches||!dialog.open)return;
+    if(reducedMotion.matches||activeIntro)return;
     const duration=intro===opening?2870:2230;
     intro.style.setProperty('--intro-time',duration+'ms');
     intro.append($('ident'));
     activeIntro=intro;
-    shell.hidden=true;intro.hidden=false;
+    shell.hidden=true;spot.hidden=true;intro.hidden=false;
+    if(!dialog.open)dialog.showModal();
+    dialog.scrollTop=0;
     intro.focus({preventScroll:true});
-    introTimer=setTimeout(()=>finishIntro(true),duration);
+    introTimer=setTimeout(()=>{
+      // Playback can start up to 350 ms late. Allow a little extra time for
+      // the ended event without delaying CSS-only or blocked launches.
+      if(film.onended)introTimer=setTimeout(()=>finishIntro(true),600);
+      else finishIntro(true);
+    },duration);
     playFilm(intro===opening);
   }
   opening.onclick=returnIntro.onclick=()=>finishIntro();
@@ -247,15 +258,16 @@
   function open(launch=false,guideNeeded=false){
     finishExit();
     setMenu(false);
+    // Select the initial surface before showModal can focus or paint the picker.
+    shell.hidden=true;
     screen(!!diaryUsername);
-    if(!dialog.open)dialog.showModal();
-    if(diaryUsername){
-      // A launch and the diary fetch run together. Reopening the picker is instant.
-      if(launch)startIntro(returnIntro);
-      lookup(diaryUsername);
+    if(launch&&diaryUsername)startIntro(returnIntro);
+    if(!activeIntro){
+      shell.hidden=guideNeeded||newsPending;
+      if(!dialog.open)dialog.showModal();
+      if(guideNeeded||newsPending)showSpot(newsPending);
     }
-    if(guideNeeded)showSpot(false);
-    else if(newsPending&&!activeIntro)showSpot(true);
+    if(diaryUsername)lookup(diaryUsername);
   }
   function watchButton(entry){
     const button=document.createElement('button'),cover=document.createElement('span'),copy=document.createElement('span');
@@ -417,5 +429,7 @@
     newsPending=!!returning&&seen<edition&&highlights.length>0;
     open(true,!returning);
   }
-  if(!demo||location.hash!=='#list')launch();
+  const ready=()=>document.body.classList.remove('launching');
+  if(!demo||location.hash!=='#list')launch().finally(ready);
+  else ready();
 })();

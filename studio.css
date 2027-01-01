@@ -428,8 +428,8 @@ dialog:not(.preview){border-radius:24px}
  nav.dragging{--stretch:1.035,1.06}
  button:enabled:active:not(#frame,#sh,#opening,#returnIntro),.upload:active,.picker:active{transform:scale(.965);transition-duration:85ms}
  #sh:enabled:active .mobileText{transform:scale(.98);transition-duration:90ms}
- #menu,dialog[open]{animation:unfold .2s var(--ease)}
- dialog[open]::backdrop{animation:appear .2s ease-out}
+ #menu,dialog[open]:not(#welcome){animation:unfold .2s var(--ease)}
+ dialog[open]:not(#welcome)::backdrop{animation:appear .2s ease-out}
  #toast:not(:empty),#det:not(:empty),.tpl,.strip button{animation:lift .2s var(--ease)}
  .tpl[aria-pressed=true]::before,#lk[aria-pressed=true] #heartControl{animation:pop .26s var(--ease)}
 }
@@ -447,6 +447,10 @@ dialog:not(.preview){border-radius:24px}
  width:8px;height:8px;background:#00e054;border-radius:50%;border:2px solid var(--bg)
 }
 #recentBtn svg,#diaryTools svg{width:20px;height:20px}
+/* Keep the editor laid out for measurement, but out of the first paint
+   and behind the opaque welcome dialog until the user enters the editor. */
+body.launching > :is(header,main,#toast),
+body:has(#welcome[open]) > :is(header,main,#toast){visibility:hidden}
 body:has(#welcome[open]){overflow:hidden}
 #welcome{
  position:fixed;width:auto;height:auto;max-height:none;max-width:none;overflow-y:auto;
@@ -456,6 +460,9 @@ body:has(#welcome[open]){overflow:hidden}
  -webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none
 }
 #welcome::backdrop{background:#131315}
+#welcome:has(.studioIntro:not([hidden])){
+ overflow:hidden;background:#050608
+}
 /* The guide lives in the picker so there is only one focus trap and scroll area. */
 #welcome[open]:has(#spotlight:not([hidden])){display:flex;flex-direction:column}
 #spotlight{
@@ -694,7 +701,6 @@ body:has(#welcome[open]){overflow:hidden}
  66%,100%{opacity:1;filter:blur(0)}
 }
 @media(prefers-reduced-motion:no-preference){
- #welcome[open]{animation:appear .18s ease-out}
  .watch{animation:lift .22s var(--ease)}
  #openingBrand{animation:focusLogo var(--intro-time) ease both}
  #opening #openingBrand img{animation:focusMark var(--intro-time) ease-in-out both}
