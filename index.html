@@ -17,7 +17,6 @@
 <script src="install.js" defer></script>
 <script src="templates.js" defer></script>
 <script src="studio.js" defer></script>
-<script src="opening.js" defer></script>
 <script src="diary.js" defer></script>
 </head>
 <body>
@@ -165,7 +164,7 @@
   <button class="studioIntro" id="opening" type="button" aria-label="Skip Premiere intro" hidden>
     <span id="ident" aria-hidden="true">
       <span id="openingBrand"><img src="assets/mark.svg" alt=""><span>Premiere</span></span>
-      <canvas id="openingLights" width="1" height="1"></canvas>
+      <video id="openingFilm" muted playsinline preload="none" disablepictureinpicture></video>
     </span>
   </button>
   <button class="studioIntro" id="returnIntro" type="button" aria-label="Skip Premiere intro" hidden></button>
