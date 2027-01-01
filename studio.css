@@ -463,6 +463,7 @@ body:has(#welcome[open]){overflow:hidden}
 #welcome:has(.studioIntro:not([hidden])){
  overflow:hidden;background:#050608
 }
+#welcome:has(.studioIntro:not([hidden]))::backdrop{background:#050608}
 /* The guide lives in the picker so there is only one focus trap and scroll area. */
 #welcome[open]:has(#spotlight:not([hidden])){display:flex;flex-direction:column}
 #spotlight{
@@ -668,16 +669,22 @@ body:has(#welcome[open]){overflow:hidden}
 }
 #ident{
  position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;
- background:radial-gradient(ellipse 60% 38% at 26% 42%,#61221166,transparent),
-  radial-gradient(ellipse 70% 55% at 85% 70%,#131c30aa,transparent)
+ background:radial-gradient(ellipse 46% 42% at 38% 38%,#61221142,transparent),
+  radial-gradient(ellipse 48% 47% at 66% 65%,#131c3070,transparent)
 }
+/* Keep the wordmark opaque. Blend the portrait footage into the full
+   viewport without exposing a straight edge on either side of the logo. */
 #openingFilm{
  position:absolute;inset:0;margin:auto;width:56.25vh;height:100%;object-fit:cover;
  opacity:0;transition:opacity .12s linear;pointer-events:none;
- mask-image:linear-gradient(90deg,transparent,#000 8% 92%,transparent)
+ --feather:radial-gradient(ellipse 50% 32%,#000 70%,#000d 78%,#0003 92%,transparent);
+ -webkit-mask-image:var(--feather);mask-image:var(--feather)
 }
 @media(orientation:portrait){
- #openingFilm{width:100%;height:min(100%,202vw);mask-image:linear-gradient(transparent,#000 8% 92%,transparent)}
+ #openingFilm{
+  width:100%;height:min(100%,202vw);
+  --feather:radial-gradient(ellipse 100% 50%,#000 56%,#000d 68%,#0003 88%,transparent)
+ }
  #ident #openingBrand{font-size:clamp(10.6vw,6vh,12vw)}
 }
 #openingFilm.playing{opacity:1}
